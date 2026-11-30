@@ -57,7 +57,7 @@ export type ContactValidation =
 
 // ASCII addresses only: enough for a work email, and it keeps header-injection
 // characters (CR, LF, angle brackets, quotes, commas) out of reply-to.
-const EMAIL =
+export const EMAIL =
   /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
 const MESSAGES = {

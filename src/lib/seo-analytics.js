@@ -11,6 +11,7 @@
     "/ia-angers/": "angers", "/ia-angers-pme/": "angers_pme", "/a-propos/": "about",
     "/blog/": "blog", "/formations/": "formations", "/kit-presse/": "press", "/mentions-legales/": "legal",
     "/developpement-logiciel-sur-mesure/": "software", "/integration-ia/": "ai", "/realisations/": "projects",
+    "/freemium/guide-skills-prompt/": "guide",
   };
   const path = window.location.pathname.replace(/\/*$/, "/");
   if (!publicPaths.has(path)) return;
@@ -44,7 +45,7 @@
   context = { landing_page_id: context.landing_page_id, channel: context.channel };
   try { window.sessionStorage.setItem("ll_analytics_context", JSON.stringify(context)); } catch {}
   const projectTypes = new Set(["new-application", "existing-software", "maintenance", "ai-integration", "other"]);
-  const events = new Set(["$pageview", "blog_post_viewed", "email_contact_click", "service_enquiry_click", "contact_form_submitted"]);
+  const events = new Set(["$pageview", "blog_post_viewed", "email_contact_click", "service_enquiry_click", "contact_form_submitted", "guide_requested"]);
   const token = "phc_RWvhEosblAK0FyygISQWlIb0ljI7EoYwQLQYlMh6wK4";
   const beforeSend = (event) => {
     if (!event || !events.has(event.event)) return null;
