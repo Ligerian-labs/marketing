@@ -22,6 +22,11 @@ export interface GuideFileEnv {
   log?: Pick<Console, "warn" | "error">;
 }
 
+/** Where the running server keeps its copy and which token it reads the repository with. */
+export function serverFileEnv(): GuideFileEnv {
+  return { token: process.env.GITHUB_CONTENT_TOKEN || null, cacheDir: join(process.cwd(), "data", "freemium-cache"), fetch };
+}
+
 const isPdf = (bytes: Uint8Array) => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
 
 // Per cache folder: the fetch in flight, shared by the downloads that arrive

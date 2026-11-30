@@ -1,8 +1,7 @@
 export const prerender = false;
 import type { APIRoute } from "astro";
-import { join } from "node:path";
 import { GUIDE } from "../../../lib/guide.ts";
-import { readGuidePdf } from "../../../lib/guide-file.ts";
+import { readGuidePdf, serverFileEnv } from "../../../lib/guide-file.ts";
 import { verifyDownloadToken } from "../../../lib/guide-link.ts";
 
 /** The link from the email. Anything but a valid link goes back to the page, which says why. */
@@ -11,11 +10,7 @@ export const GET: APIRoute = async ({ url, redirect }) => {
   const verdict = secret ? verifyDownloadToken(secret, url.searchParams.get("t"), new Date()) : "invalid";
   if (verdict !== "valid") return redirect(`${GUIDE.pagePath}?lien=${verdict === "expired" ? "expire" : "invalide"}`, 302);
 
-  const pdf = await readGuidePdf({
-    token: process.env.GITHUB_CONTENT_TOKEN || null,
-    cacheDir: join(process.cwd(), "data", "freemium-cache"),
-    fetch,
-  });
+  const pdf = await readGuidePdf(serverFileEnv());
   if (!pdf) return redirect(`${GUIDE.pagePath}?lien=indisponible`, 302);
 
   return new Response(pdf, {

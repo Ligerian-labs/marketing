@@ -2,6 +2,7 @@ export const prerender = false;
 import type { APIRoute } from "astro";
 import { Resend } from "resend";
 import { GUIDE } from "../../../lib/guide.ts";
+import { readGuidePdf, serverFileEnv } from "../../../lib/guide-file.ts";
 import { createLimiter, handleGuideRequest, type GuideDeps } from "../../../lib/guide-server.ts";
 import { parseServiceAccount, saveContact, type ServiceAccount } from "../../../lib/google-contacts.ts";
 import { SITE } from "../../../../scripts/server/urls.mjs";
@@ -60,6 +61,7 @@ export const POST: APIRoute = ({ request, clientAddress }) =>
     siteUrl: process.env.PUBLIC_SITE_URL || SITE,
     linkSecret: process.env.GUIDE_LINK_SECRET || null,
     send: sender(),
+    ready: async () => (await readGuidePdf(serverFileEnv())) !== null,
     saveContact: contacts(),
     limits,
     clientAddress: visitorAddress(request, clientAddress),
