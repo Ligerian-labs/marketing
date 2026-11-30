@@ -32,6 +32,9 @@ téléchargerait sans donner d'adresse. Un test vérifie qu'aucun PDF ne se trou
 | `GOOGLE_CONTACTS_USER` | Le compte Workspace dont on écrit les contacts : `bonjour@ligerianlabs.fr`. |
 
 Sans `RESEND_API_KEY` ou sans `GUIDE_LINK_SECRET`, le serveur répond 503 et n'enregistre rien.
+Il répond aussi 503 tant qu'il ne peut pas lire le PDF : aucun e-mail ne part avec un lien qui ne
+marcherait pas. `GITHUB_CONTENT_TOKEN` doit donc pouvoir lire `Ligerian-labs/ai-learning-content`
+(jeton à accès fin, dépôt sélectionné, « Contents : lecture seule »).
 
 ## Google Contacts
 

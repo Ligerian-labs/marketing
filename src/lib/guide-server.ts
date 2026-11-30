@@ -28,6 +28,8 @@ export interface GuideDeps {
   linkSecret: string | null;
   /** Sends one email; null when email is not configured. */
   send: ((mail: Mail) => Promise<unknown>) | null;
+  /** True when the PDF can be served right now. No email leaves with a link that cannot work. */
+  ready: () => Promise<boolean>;
   /** Adds the address to the contact list; null when Google is not configured. */
   saveContact: ((email: string, note: string) => Promise<unknown>) | null;
   /** Counts guide emails per address, per visitor and in total. */
@@ -182,6 +184,10 @@ export async function handleGuideRequest(request: Request, deps: GuideDeps): Pro
   }
   if (deps.limits.address.over(address) || deps.limits.visitor.over(deps.clientAddress)) {
     return fail(429, "too_many_requests", "Le guide vient déjà d'être envoyé. Regardez votre boîte mail, puis réessayez plus tard.");
+  }
+  if (!(await deps.ready().catch(() => false))) {
+    log.error("[GUIDE] request refused: the PDF cannot be read, so its link would not work");
+    return fail(503, "unavailable", "L'envoi du guide est momentanément indisponible.");
   }
   deps.limits.visitor.record(deps.clientAddress);
 

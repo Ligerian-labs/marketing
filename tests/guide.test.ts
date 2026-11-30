@@ -85,6 +85,7 @@ function harness(overrides: Partial<GuideDeps> = {}) {
     siteUrl: "https://ligerianlabs.fr",
     linkSecret: SECRET,
     send: async (mail) => void mails.push(mail),
+    ready: async () => true,
     saveContact: async (email, note) => (contacts.push({ email, note }), "created"),
     limits: openLimits(),
     clientAddress: "203.0.113.7",
@@ -153,6 +154,18 @@ describe("request handler", () => {
       assert.equal(response.status, 503);
       assert.equal((await response.json()).ok, false);
       assert.equal(contacts.length, 0);
+    }
+  });
+
+  test("no email leaves when the PDF cannot be served, and nothing is counted or saved", async () => {
+    for (const ready of [async () => false, async () => Promise.reject(new Error("disk error"))]) {
+      const { mails, contacts, post, settled, deps } = harness({ ready });
+      const response = await post({ email: "camille@example.invalid" });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).error, "unavailable");
+      await settled();
+      assert.equal(mails.length + contacts.length, 0);
+      assert.equal(deps.limits.visitor.over("203.0.113.7"), false);
     }
   });
 
