@@ -1,29 +1,11 @@
 ---
 export const prerender = true;
 import Base from "../../layouts/Base.astro";
-import SectionBar from "../../components/SectionBar.astro";
 import CtaBand from "../../components/CtaBand.astro";
 import { LIMITS } from "../../lib/contact.ts";
 import { GUIDE } from "../../lib/guide.ts";
 
 const CONTACT_EMAIL = "bonjour@ligerianlabs.fr";
-
-const skills = [
-  { name: "Self-improving knowledge base", by: "Ligerian Labs", what: "Une base de connaissances que vos agents entretiennent, et dont vous validez chaque changement." },
-  { name: "Grilling", by: "Matt Pocock", what: "L'agent vous interroge sur votre plan jusqu'à ce que plus rien n'y soit supposé." },
-  { name: "Council", by: "Theo Browne", what: "Trois modèles de trois fournisseurs relisent le travail, jusqu'à ce que les trois soient satisfaits." },
-  { name: "File PR", by: "Theo Browne", what: "Une pull request qu'on a envie de lire : le problème d'abord, la correction ensuite." },
-  { name: "Full send", by: "Theo Browne", what: "De l'état actuel du travail à une pull request fusionnée, sans personne pour surveiller." },
-  { name: "Unslop", by: "Lauren Tan", what: "Un texte qui ne donne pas l'impression d'avoir été écrit par une machine." },
-];
-
-const moments = [
-  { when: "Premier prompt", what: "Pour que l'agent pose ses questions au lieu de deviner." },
-  { when: "Avant de lancer le travail", what: "Pour retirer chaque raison de s'arrêter tant que vous êtes au clavier." },
-  { when: "Le brief", what: "Pour que « terminé » veuille dire la même chose pour vous et pour lui." },
-  { when: "Le feu vert", what: "Pour qu'il travaille jusqu'au bout, sans rendre la main à chaque étape." },
-  { when: "La fin", what: "Pour un rapport qui se lit en une minute." },
-];
 
 const pageSchema = {
   "@type": "WebPage",
@@ -103,54 +85,6 @@ const pageSchema = {
     </div>
   </header>
 
-  <SectionBar label="Partie 1 — Six skills" note="À installer une fois" />
-  <section class="ll-sec">
-    <div class="ll-wrap ll-pad">
-      <p class="ll-lede" style="max-width:62ch;margin:0 0 28px 0">
-        Un skill est un dossier qui contient un fichier Markdown. Ce fichier apprend une procédure
-        à l'agent. Le guide présente les six que je mets sur chaque machine, avec un schéma par skill.
-      </p>
-      <div class="ll-grid ll-grid--3 ll-grid--boxed guide-grid">
-        {skills.map((skill, i) => (
-          <div class="ll-cell" style="gap:10px">
-            <span class="ll-mono ll-mono--cobalt">{String(i + 1).padStart(2, "0")} · {skill.by}</span>
-            <h3 class="ll-h3">{skill.name}</h3>
-            <p style="margin:0;font-size:15.5px;line-height:1.5;color:var(--ink-soft)">{skill.what}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <SectionBar label="Partie 2 — Cinq phrases" note="À dire à chaque tâche" />
-  <section class="ll-sec">
-    <div class="ll-wrap ll-pad">
-      <p class="ll-lede" style="max-width:62ch;margin:0 0 20px 0">
-        Cinq formulations qui changeront les résultats de vos agents. Le guide donne chaque phrase,
-        le moment où la dire, pourquoi elle marche et ce qui revient.
-      </p>
-      <div class="ll-nlist">
-        {moments.map((moment, i) => (
-          <div class="ll-nrow">
-            <span class="ll-nrow__num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-            <span><strong>{moment.when}.</strong> {moment.what}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <SectionBar label="Les skills sont en libre accès" note="github.com/Ligerian-labs/agent-skills" noteHref={GUIDE.skillsRepo} />
-  <section class="ll-sec">
-    <div class="ll-wrap ll-pad">
-      <p class="ll-lede" style="max-width:62ch;margin:0">
-        Cinq des six skills ont été écrits par Theo Browne, Matt Pocock et Lauren Tan. Leurs fichiers
-        sont copiés sans modification dans un dépôt public qui suit leurs mises à jour. Le guide
-        explique comment s'en servir.
-      </p>
-    </div>
-  </section>
-
   <CtaBand
     title="Un agent<br />à mettre au travail&nbsp;?"
     body="Nous concevons et mettons en production des agents et des logiciels sur mesure, depuis Angers."
@@ -205,11 +139,6 @@ const pageSchema = {
     max-width: 440px;
     height: auto;
     border: 2px solid var(--ink);
-  }
-  @media (max-width: 900px) {
-    .guide-grid {
-      grid-template-columns: 1fr;
-    }
   }
 </style>
 
