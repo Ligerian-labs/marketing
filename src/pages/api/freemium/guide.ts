@@ -38,9 +38,22 @@ function contacts(): GuideDeps["saveContact"] {
   return (email, note) => saveContact({ email, label: GUIDE.contactLabel, note }, { account: key, user, fetch });
 }
 
-// An address gets the guide at most 3 times a day; one visitor asks at most 10 times an hour.
-const perEmail = createLimiter(3, 24 * 60 * 60 * 1000);
-const perVisitor = createLimiter(10, 60 * 60 * 1000);
+// An address gets the guide at most 3 times a day, one visitor asks at most 10
+// times an hour, and the site sends at most 300 guides a day.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const limits = {
+  address: createLimiter(3, DAY_MS),
+  visitor: createLimiter(10, 60 * 60 * 1000),
+  total: createLimiter(300, DAY_MS),
+};
+
+/**
+ * The address our own proxy saw. It appends that address to X-Forwarded-For,
+ * so the last entry is the one a client cannot make up; the first one can be.
+ */
+function visitorAddress(request: Request, socketAddress: string): string {
+  return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || socketAddress;
+}
 
 export const POST: APIRoute = ({ request, clientAddress }) =>
   handleGuideRequest(request, {
@@ -48,6 +61,6 @@ export const POST: APIRoute = ({ request, clientAddress }) =>
     linkSecret: process.env.GUIDE_LINK_SECRET || null,
     send: sender(),
     saveContact: contacts(),
-    limited: (key) => (key.startsWith("email:") ? perEmail(key) : perVisitor(key)),
-    clientAddress,
+    limits,
+    clientAddress: visitorAddress(request, clientAddress),
   });

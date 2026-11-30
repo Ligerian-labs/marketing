@@ -4,7 +4,7 @@
 // Run: node --test tests/guide.test.ts
 import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, test } from "node:test";
@@ -12,7 +12,7 @@ import { GUIDE, validateGuideRequest } from "../src/lib/guide.ts";
 import { requestGuide } from "../src/lib/guide-client.ts";
 import { readGuidePdf } from "../src/lib/guide-file.ts";
 import { downloadUrl, signDownloadToken, verifyDownloadToken } from "../src/lib/guide-link.ts";
-import { createLimiter, handleGuideRequest, OWNER, type GuideDeps, type Mail } from "../src/lib/guide-server.ts";
+import { addressKey, createLimiter, handleGuideRequest, OWNER, type GuideDeps, type Limits, type Mail } from "../src/lib/guide-server.ts";
 import { buildAssertion, CONTACTS_SCOPE, forgetTokens, parseServiceAccount, saveContact, type ServiceAccount } from "../src/lib/google-contacts.ts";
 
 const SECRET = "test-secret";
@@ -58,40 +58,55 @@ describe("download links", () => {
 });
 
 describe("rate limit", () => {
-  test("lets `max` events through per window, per key", () => {
+  test("counts only what is recorded, per key, in a sliding window", () => {
     let clock = 0;
-    const limited = createLimiter(2, 1000, () => clock);
-    assert.deepEqual([limited("a"), limited("a"), limited("a"), limited("b")], [false, false, true, false]);
+    const limiter = createLimiter(2, 1000, () => clock);
+    assert.equal(limiter.over("a"), false);
+    assert.equal(limiter.over("a"), false, "asking does not count");
+    limiter.record("a");
+    limiter.record("a");
+    assert.deepEqual([limiter.over("a"), limiter.over("b")], [true, false]);
     clock = 1001;
-    assert.equal(limited("a"), false, "the window slid");
+    assert.equal(limiter.over("a"), false, "the window slid");
+  });
+  test("one mailbox is one key, whatever its case or its +tag", () => {
+    assert.equal(addressKey("Camille+guide@Example.invalid"), "camille@example.invalid");
+    assert.equal(addressKey("camille@example.invalid"), "camille@example.invalid");
   });
 });
+
+const openLimits = (): Limits => ({ address: createLimiter(3, 1000), visitor: createLimiter(10, 1000), total: createLimiter(300, 1000) });
 
 function harness(overrides: Partial<GuideDeps> = {}) {
   const mails: Mail[] = [];
   const contacts: { email: string; note: string }[] = [];
+  const pending: Promise<unknown>[] = [];
   const deps: GuideDeps = {
     siteUrl: "https://ligerianlabs.fr",
     linkSecret: SECRET,
     send: async (mail) => void mails.push(mail),
     saveContact: async (email, note) => (contacts.push({ email, note }), "created"),
-    limited: () => false,
+    limits: openLimits(),
     clientAddress: "203.0.113.7",
+    background: (work) => void pending.push(work),
     now: () => NOW,
     log: silent,
     ...overrides,
   };
   const post = (body: unknown, headers: Record<string, string> = { "Content-Type": "application/json" }) =>
     handleGuideRequest(new Request("https://ligerianlabs.fr/api/freemium/guide", { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) }), deps);
-  return { mails, contacts, post };
+  /** Wait for the contact saves, which outlive the replies. */
+  const settled = () => Promise.all(pending);
+  return { mails, contacts, post, settled, deps };
 }
 
 describe("request handler", () => {
   test("sends the guide and saves the contact", async () => {
-    const { mails, contacts, post } = harness();
+    const { mails, contacts, post, settled } = harness();
     const response = await post({ email: "camille@example.invalid", website: "" });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true });
+    await settled();
 
     assert.equal(mails.length, 1);
     assert.deepEqual(mails[0].to, ["camille@example.invalid"]);
@@ -143,23 +158,51 @@ describe("request handler", () => {
 
   test("when Google refuses the contact, the owner gets the address and the visitor still gets the guide", async () => {
     for (const saveContact of [null, async () => Promise.reject(new Error("People API POST people:createContact failed: 403"))]) {
-      const { mails, post } = harness({ saveContact });
+      const { mails, post, settled } = harness({ saveContact });
       const response = await post({ email: "camille@example.invalid" });
       assert.equal(response.status, 200);
+      await settled();
       assert.equal(mails.length, 2);
       const alert = mails.find((mail) => mail.to[0] === OWNER);
       assert.ok(alert, "an alert went to the owner");
-      assert.match(alert.text, /camille@example\.invalid/);
+      assert.match(alert.text, /^Le guide a été envoyé à camille@example\.invalid/);
       assert.ok(mails.some((mail) => mail.to[0] === "camille@example.invalid"));
     }
   });
 
   test("when the guide email fails the visitor is told, and the contact is still saved", async () => {
-    const { contacts, post } = harness({ send: async () => Promise.reject(new Error("resend is down")) });
+    const { contacts, post, settled } = harness({ send: async () => Promise.reject(new Error("resend is down")) });
     const response = await post({ email: "camille@example.invalid" });
     assert.equal(response.status, 502);
     assert.equal((await response.json()).error, "mail_failed");
+    await settled();
     assert.equal(contacts.length, 1);
+  });
+
+  test("the visitor does not wait for Google, and a slow save raises no alert", async () => {
+    let release = () => {};
+    const slow = new Promise<string>((done) => (release = () => done("created")));
+    const { mails, post, settled } = harness({ saveContact: () => slow, timeoutMs: 20 });
+    const response = await post({ email: "camille@example.invalid" });
+    assert.equal(response.status, 200, "the reply came while the save was still running");
+    await new Promise((r) => setTimeout(r, 60));
+    release();
+    await settled();
+    assert.deepEqual(mails.map((mail) => mail.to[0]), ["camille@example.invalid"]);
+  });
+
+  test("when neither the mail nor the contact works, the owner alert does not claim the guide was sent", async () => {
+    const sent: Mail[] = [];
+    let calls = 0;
+    const send = async (mail: Mail) => {
+      if (calls++ === 0) throw new Error("resend refused the address");
+      sent.push(mail);
+    };
+    const { post, settled } = harness({ send, saveContact: null });
+    assert.equal((await post({ email: "camille@example.invalid" })).status, 502);
+    await settled();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /^Le guide a été demandé, mais son e-mail n'est pas parti, pour camille@example\.invalid/);
   });
 
   test("a slow mail provider ends in a failure, not a hanging request", async () => {
@@ -167,13 +210,49 @@ describe("request handler", () => {
     assert.equal((await post({ email: "camille@example.invalid" })).status, 502);
   });
 
-  test("the limit is checked per address, whatever its case, and per visitor", async () => {
-    const asked: string[] = [];
-    const { mails, post } = harness({ limited: (key) => (asked.push(key), key === "visitor:203.0.113.7") });
-    const response = await post({ email: "Camille@Example.invalid" });
-    assert.equal(response.status, 429);
-    assert.deepEqual(asked, ["email:camille@example.invalid", "visitor:203.0.113.7"]);
-    assert.equal(mails.length, 0);
+  test("an address gets the guide three times, then is told to look at its inbox", async () => {
+    const { mails, post } = harness();
+    const statuses = [];
+    for (const email of ["camille@example.invalid", "Camille@Example.invalid", "camille+bis@example.invalid", "camille@example.invalid"]) {
+      statuses.push((await post({ email })).status);
+    }
+    assert.deepEqual(statuses, [200, 200, 200, 429]);
+    assert.equal(mails.length, 3);
+  });
+
+  test("failed sends do not use up an address's allowance", async () => {
+    let down = true;
+    const sent: Mail[] = [];
+    const send = async (mail: Mail) => {
+      if (down) throw new Error("resend is down");
+      sent.push(mail);
+    };
+    const { post } = harness({ send, saveContact: async () => "present" });
+    for (let i = 0; i < 4; i++) assert.equal((await post({ email: "camille@example.invalid" })).status, 502);
+    down = false;
+    assert.equal((await post({ email: "camille@example.invalid" })).status, 200);
+    assert.equal(sent.length, 1);
+  });
+
+  test("a visitor over the limit cannot spend somebody else's allowance", async () => {
+    const limits = { ...openLimits(), visitor: createLimiter(2, 1000) };
+    const attacker = harness({ limits, clientAddress: "198.51.100.9" });
+    const statuses = [];
+    for (let i = 0; i < 6; i++) statuses.push((await attacker.post({ email: `stranger${i}@example.invalid` })).status);
+    assert.deepEqual(statuses, [200, 200, 429, 429, 429, 429]);
+    for (let i = 0; i < 4; i++) assert.equal((await attacker.post({ email: "victim@example.invalid" })).status, 429);
+    assert.equal(attacker.mails.some((mail) => mail.to[0] === "victim@example.invalid"), false);
+
+    const victim = harness({ limits, clientAddress: "203.0.113.50" });
+    assert.equal((await victim.post({ email: "victim@example.invalid" })).status, 200, "the victim still gets the guide");
+  });
+
+  test("the site stops sending at its daily ceiling", async () => {
+    const { mails, post } = harness({ limits: { ...openLimits(), total: createLimiter(2, 1000) } });
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push((await post({ email: `reader${i}@example.invalid` })).status);
+    assert.deepEqual(statuses, [200, 200, 503]);
+    assert.equal(mails.length, 2);
   });
 });
 
@@ -245,7 +324,7 @@ describe("Google Contacts", () => {
       if (call.url.pathname === "/v1/people:searchContacts") return { json: {} };
       if (call.url.pathname === "/v1/people:createContact") return { json: { resourceName: "people/c1" } };
     });
-    assert.equal(await saveContact(contact, { account, user: USER, fetch: google.fetchFn, now: () => NOW }), "created");
+    assert.equal(await saveContact(contact, { account, user: USER, fetch: google.fetchFn, now: () => NOW, searchDelayMs: 0 }), "created");
     assert.deepEqual(google.api(), ["GET contactGroups", "POST contactGroups", "GET people:searchContacts", "GET people:searchContacts", "POST people:createContact"]);
 
     const token = google.calls[0];
@@ -276,7 +355,7 @@ describe("Google Contacts", () => {
         if (call.url.pathname === "/v1/people:searchContacts") return { json: call.url.searchParams.get("query") ? { results: [{ person: { resourceName: "people/other", emailAddresses: [{ value: "camille@example.invalid.fr" }] } }, { person: person(labelled) }] } : {} };
         if (call.url.pathname === "/v1/contactGroups/abc/members:modify") return { json: {} };
       });
-      const outcome = await saveContact(contact, { account, user: USER, fetch: google.fetchFn, now: () => NOW });
+      const outcome = await saveContact(contact, { account, user: USER, fetch: google.fetchFn, now: () => NOW, searchDelayMs: 0 });
       assert.equal(outcome, labelled ? "present" : "labelled");
       assert.ok(!google.api().includes("POST people:createContact"), "no second contact for the same address");
       if (!labelled) assert.deepEqual(google.calls.at(-1)?.body, { resourceNamesToAdd: ["people/c9"] });
@@ -291,7 +370,7 @@ describe("Google Contacts", () => {
       if (call.url.pathname === "/v1/people:searchContacts") return { json: {} };
       if (call.url.pathname === "/v1/people:createContact") return { json: { resourceName: "people/c1" } };
     });
-    assert.equal(await saveContact(contact, { account, user: USER, fetch: google.fetchFn, now: () => NOW }), "created");
+    assert.equal(await saveContact(contact, { account, user: USER, fetch: google.fetchFn, now: () => NOW, searchDelayMs: 0 }), "created");
   });
 
   test("reuses the token, and reports a refusal with Google's own words", async () => {
@@ -300,14 +379,42 @@ describe("Google Contacts", () => {
       if (call.url.pathname === "/v1/people:searchContacts") return { json: {} };
       if (call.url.pathname === "/v1/people:createContact") return { status: 403, json: { error: { message: "People API has not been used in project 1 before or it is disabled." } } };
     });
-    const env = { account, user: USER, fetch: google.fetchFn, now: () => NOW };
+    const env = { account, user: USER, fetch: google.fetchFn, now: () => NOW, searchDelayMs: 0 };
     await assert.rejects(saveContact(contact, env), /createContact failed: 403 People API has not been used/);
     await assert.rejects(saveContact(contact, env));
     assert.equal(google.calls.filter((call) => call.url.host === "oauth2.googleapis.com").length, 1);
+    assert.equal(google.api().filter((name) => name === "GET contactGroups").length, 1, "the label is looked up once");
 
     forgetTokens();
     const refused = (async () => Response.json({ error: "unauthorized_client", error_description: "Client is unauthorized to retrieve access tokens using this method." }, { status: 401 })) as typeof fetch;
-    await assert.rejects(saveContact(contact, { account, user: USER, fetch: refused, now: () => NOW }), /unauthorized_client/);
+    await assert.rejects(saveContact(contact, { account, user: USER, fetch: refused, now: () => NOW, searchDelayMs: 0 }), /unauthorized_client/);
+  });
+
+  test("a token Google no longer accepts is thrown away", async () => {
+    let refuse = true;
+    const google = fakeGoogle((call) => {
+      if (call.url.pathname === "/v1/contactGroups") return refuse ? { status: 401, json: { error: { message: "Invalid Credentials" } } } : { json: { contactGroups: [LABEL] } };
+      if (call.url.pathname === "/v1/people:searchContacts") return { json: {} };
+      if (call.url.pathname === "/v1/people:createContact") return { json: { resourceName: "people/c1" } };
+    });
+    const env = { account, user: USER, fetch: google.fetchFn, now: () => NOW, searchDelayMs: 0 };
+    await assert.rejects(saveContact(contact, env), /401 Invalid Credentials/);
+    refuse = false;
+    assert.equal(await saveContact(contact, env), "created");
+    assert.equal(google.calls.filter((call) => call.url.host === "oauth2.googleapis.com").length, 2, "it signed in again");
+  });
+
+  test("saves run one after the other, in the order they were asked", async () => {
+    const order: string[] = [];
+    const google = fakeGoogle((call) => {
+      if (call.url.pathname === "/v1/contactGroups") return { json: { contactGroups: [LABEL] } };
+      if (call.url.pathname === "/v1/people:searchContacts") return { json: {} };
+      if (call.url.pathname === "/v1/people:createContact") return (order.push(call.body.emailAddresses[0].value), { json: { resourceName: "people/c" } });
+    });
+    const env = { account, user: USER, fetch: google.fetchFn, now: () => NOW, searchDelayMs: 0 };
+    const emails = ["a@example.invalid", "b@example.invalid", "c@example.invalid"];
+    await Promise.all(emails.map((email) => saveContact({ ...contact, email }, env)));
+    assert.deepEqual(order, emails);
   });
 });
 
@@ -315,52 +422,91 @@ describe("Google Contacts", () => {
 
 describe("guide file", () => {
   const pdf = new TextEncoder().encode("%PDF-1.7 fake");
-  const github = (body: Uint8Array | string, status = 200) => {
+  const github = (body: Uint8Array | string, status = 200, delayMs = 0) => {
     const calls: { url: string; headers: Record<string, string> }[] = [];
-    const fetchFn = (async (url: any, init: any) => (calls.push({ url: String(url), headers: init.headers }), new Response(body, { status }))) as typeof fetch;
+    const fetchFn = (async (url: any, init: any) => {
+      calls.push({ url: String(url), headers: init.headers });
+      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+      return new Response(body, { status });
+    }) as typeof fetch;
     return { fetchFn, calls };
   };
-
-  test("fetches the PDF from the private repository once, then serves the copy on disk", async () => {
+  const text = (bytes: Uint8Array | null) => (bytes ? new TextDecoder().decode(bytes) : null);
+  const withDir = async (run: (cacheDir: string) => Promise<void>) => {
     const cacheDir = await mkdtemp(join(tmpdir(), "guide-file-"));
     try {
+      await run(cacheDir);
+    } finally {
+      await chmod(cacheDir, 0o700).catch(() => {});
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  };
+  const aged = async (path: string, content: string) => {
+    await writeFile(path, content);
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await utimes(path, twoHoursAgo, twoHoursAgo);
+  };
+
+  test("fetches the PDF from the private repository once, then serves the copy on disk", () =>
+    withDir(async (cacheDir) => {
       const { fetchFn, calls } = github(pdf);
       const env = { token: "ghp_test", cacheDir, fetch: fetchFn, log: silent };
-      assert.deepEqual(await readGuidePdf(env), pdf);
-      assert.deepEqual(new Uint8Array((await readGuidePdf(env))!), pdf);
+      assert.equal(text(await readGuidePdf(env)), "%PDF-1.7 fake");
+      assert.equal(text(await readGuidePdf(env)), "%PDF-1.7 fake");
       assert.equal(calls.length, 1);
       assert.equal(calls[0].url, "https://api.github.com/repos/Ligerian-labs/ai-learning-content/contents/freemium/six-skills-cinq-phrases.pdf?ref=main");
       assert.equal(calls[0].headers.Authorization, "token ghp_test");
-    } finally {
-      await rm(cacheDir, { recursive: true, force: true });
-    }
-  });
+      assert.deepEqual(await readdir(cacheDir), [GUIDE.fileName], "no part-written file is left beside the copy");
+    }));
 
   test("gives nothing rather than a file that is not the PDF", async () => {
-    const cacheDir = await mkdtemp(join(tmpdir(), "guide-file-"));
-    try {
-      assert.equal(await readGuidePdf({ token: "t", cacheDir, fetch: github("<html>login</html>").fetchFn, log: silent }), null);
-      assert.equal(await readGuidePdf({ token: "t", cacheDir, fetch: github("Not Found", 404).fetchFn, log: silent }), null);
-      assert.equal(await readGuidePdf({ token: null, cacheDir, fetch: github(pdf).fetchFn, log: silent }), null);
-    } finally {
-      await rm(cacheDir, { recursive: true, force: true });
+    for (const env of [
+      { token: "t", fetch: github("<html>login</html>").fetchFn },
+      { token: "t", fetch: github("Not Found", 404).fetchFn },
+      { token: null, fetch: github(pdf).fetchFn },
+    ]) {
+      await withDir(async (cacheDir) => assert.equal(await readGuidePdf({ ...env, cacheDir, log: silent }), null));
     }
   });
 
-  test("an old copy is refreshed, and kept when GitHub does not answer", async () => {
-    const cacheDir = await mkdtemp(join(tmpdir(), "guide-file-"));
-    try {
-      const cached = join(cacheDir, GUIDE.fileName);
-      await writeFile(cached, "%PDF-1.7 old");
-      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-      await utimes(cached, twoHoursAgo, twoHoursAgo);
-      const kept = await readGuidePdf({ token: "t", cacheDir, fetch: github("oops", 500).fetchFn, log: silent });
-      assert.equal(new TextDecoder().decode(kept!), "%PDF-1.7 old");
-      assert.deepEqual(await readGuidePdf({ token: "t", cacheDir, fetch: github(pdf).fetchFn, log: silent }), pdf);
-    } finally {
-      await rm(cacheDir, { recursive: true, force: true });
-    }
-  });
+  test("an old copy is kept when GitHub does not answer, and GitHub is left alone for a minute", () =>
+    withDir(async (cacheDir) => {
+      await aged(join(cacheDir, GUIDE.fileName), "%PDF-1.7 old");
+      let clock = Date.now();
+      const down = github("oops", 500);
+      const env = { token: "t", cacheDir, fetch: down.fetchFn, now: () => clock, log: silent };
+      assert.equal(text(await readGuidePdf(env)), "%PDF-1.7 old");
+      assert.equal(text(await readGuidePdf(env)), "%PDF-1.7 old");
+      assert.equal(down.calls.length, 1, "the second download did not ask GitHub again");
+
+      clock += 61_000;
+      assert.equal(text(await readGuidePdf({ ...env, fetch: github(pdf).fetchFn })), "%PDF-1.7 fake", "then the copy is refreshed");
+    }));
+
+  test("a truncated copy on disk is never served", () =>
+    withDir(async (cacheDir) => {
+      await writeFile(join(cacheDir, GUIDE.fileName), "half a fi");
+      assert.equal(text(await readGuidePdf({ token: "t", cacheDir, fetch: github(pdf).fetchFn, log: silent })), "%PDF-1.7 fake");
+      await withDir(async (other) => {
+        await writeFile(join(other, GUIDE.fileName), "half a fi");
+        assert.equal(await readGuidePdf({ token: "t", cacheDir: other, fetch: github("oops", 500).fetchFn, log: silent }), null);
+      });
+    }));
+
+  test("downloads that arrive together share one fetch", () =>
+    withDir(async (cacheDir) => {
+      const { fetchFn, calls } = github(pdf, 200, 40);
+      const env = { token: "t", cacheDir, fetch: fetchFn, log: silent };
+      const all = await Promise.all([readGuidePdf(env), readGuidePdf(env), readGuidePdf(env)]);
+      assert.deepEqual(all.map(text), ["%PDF-1.7 fake", "%PDF-1.7 fake", "%PDF-1.7 fake"]);
+      assert.equal(calls.length, 1);
+    }));
+
+  test("a disk that refuses the copy does not cost the visitor the file", () =>
+    withDir(async (cacheDir) => {
+      await chmod(cacheDir, 0o500);
+      assert.equal(text(await readGuidePdf({ token: "t", cacheDir, fetch: github(pdf).fetchFn, log: silent })), "%PDF-1.7 fake");
+    }));
 });
 
 // ---- the browser flow --------------------------------------------------------------------------------

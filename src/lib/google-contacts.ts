@@ -22,6 +22,8 @@ export interface ContactsEnv {
   user: string;
   fetch: typeof fetch;
   now?: () => Date;
+  /** Pause between the warm-up search and the real one. Tests set 0. */
+  searchDelayMs?: number;
 }
 
 export type SaveOutcome = "created" | "labelled" | "present";
@@ -54,9 +56,13 @@ export function buildAssertion(account: ServiceAccount, user: string, now: Date)
 
 // One token per (service account, user), reused until a minute before it expires.
 const tokens = new Map<string, { value: string; expires: number }>();
+// Resource name of a label, per (user, label): it never changes once created.
+const labels = new Map<string, string>();
+const CALL_TIMEOUT_MS = 8000;
 
 export function forgetTokens(): void {
   tokens.clear();
+  labels.clear();
 }
 
 async function accessToken(env: ContactsEnv): Promise<string> {
@@ -68,6 +74,7 @@ async function accessToken(env: ContactsEnv): Promise<string> {
   const response = await env.fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: buildAssertion(env.account, env.user, now),
@@ -98,7 +105,10 @@ async function call<T>(env: ContactsEnv, method: "GET" | "POST", path: string, b
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
+  // A refused token is not kept: the next save signs in again.
+  if (response.status === 401) tokens.delete(`${env.account.client_email}|${env.user}`);
   const reply = (await response.json().catch(() => null)) as (T & { error?: { message?: string } }) | null;
   if (!response.ok || reply === null) {
     throw new ApiError(`People API ${method} ${path.split("?")[0]} failed: ${response.status} ${reply?.error?.message ?? ""}`.trim(), response.status);
@@ -133,8 +143,15 @@ async function existingGroup(env: ContactsEnv, label: string): Promise<string | 
 
 /** Resource name of the label, created when the user does not have it yet. */
 async function labelGroup(env: ContactsEnv, label: string): Promise<string> {
-  const found = await existingGroup(env, label);
-  if (found) return found;
+  const key = `${env.user}|${label}`;
+  const known = labels.get(key);
+  if (known) return known;
+  const group = (await existingGroup(env, label)) ?? (await createGroup(env, label));
+  labels.set(key, group);
+  return group;
+}
+
+async function createGroup(env: ContactsEnv, label: string): Promise<string> {
   try {
     return (await call<Group>(env, "POST", "contactGroups", { contactGroup: { name: label } })).resourceName;
   } catch (err) {
@@ -147,8 +164,10 @@ async function labelGroup(env: ContactsEnv, label: string): Promise<string> {
 
 /** An existing contact with exactly this address, if the search index knows it. */
 async function findByEmail(env: ContactsEnv, email: string): Promise<Person | null> {
-  // Google asks for a search with an empty query first, to refresh the index it searches.
+  // Google asks for a search with an empty query first, to refresh the index it
+  // searches, then a short wait before the real search.
   await call(env, "GET", `people:searchContacts?${new URLSearchParams({ query: "", readMask: "emailAddresses" })}`).catch(() => {});
+  await new Promise((done) => setTimeout(done, env.searchDelayMs ?? 2000));
   const query = new URLSearchParams({ query: email, readMask: "emailAddresses,memberships", pageSize: "10" });
   const found = await call<{ results?: { person?: Person }[] }>(env, "GET", `people:searchContacts?${query}`);
   const wanted = email.toLowerCase();

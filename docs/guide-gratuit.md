@@ -11,6 +11,9 @@ décrit le parcours, les variables à régler et ce qui se passe quand un servic
    - il envoie un e-mail depuis `bonjour@ligerianlabs.fr` (Resend) avec un lien de téléchargement ;
    - il ajoute l'adresse au libellé « Guide skills & prompts » des contacts de
      `bonjour@ligerianlabs.fr` (API People de Google).
+
+   La réponse au visiteur dépend seulement de l'e-mail. L'ajout du contact continue en
+   arrière-plan : Google demande que les écritures d'un même compte se suivent une à une.
 3. Le lien de l'e-mail pointe vers `GET /api/freemium/guide-download?t=…`. Il est signé et
    valable 30 jours. Le serveur lit le PDF dans le dépôt privé `Ligerian-labs/ai-learning-content`
    (`freemium/six-skills-cinq-phrases.pdf`) et le garde une heure sur disque.
@@ -53,16 +56,22 @@ une adresse nouvelle peuvent créer deux contacts, que Google Contacts propose d
 | --- | --- | --- |
 | Google refuse ou ne répond pas | Rien : il reçoit le guide | Un e-mail part à `bonjour@ligerianlabs.fr` avec l'adresse à ajouter à la main. Si cet e-mail échoue aussi, l'adresse est dans les logs (`[GUIDE] owner alert failed`). |
 | Resend refuse ou ne répond pas | « L'e-mail n'a pas pu être envoyé » | Le contact est quand même ajouté si Google a répondu. |
-| GitHub ne répond pas au téléchargement | Retour sur la page, avec un message | La copie sur disque sert tant qu'elle existe. |
+| Resend et Google refusent tous les deux | « L'e-mail n'a pas pu être envoyé » | L'alerte au propriétaire a peu de chances de partir : l'adresse est dans les logs. |
+| GitHub ne répond pas au téléchargement | Retour sur la page, avec un message | La copie sur disque sert tant qu'elle existe. Le serveur attend une minute avant de redemander à GitHub. |
 
 Le serveur ne garde aucun fichier par demande. Google Contacts est le seul registre.
 
 ## Limites d'envoi
 
 Ce point d'entrée envoie un e-mail à une adresse saisie par un inconnu. Pour qu'il ne serve
-pas à inonder la boîte de quelqu'un d'autre : 3 envois par adresse et par 24 heures,
-10 demandes par visiteur et par heure. Les compteurs sont en mémoire et repartent de zéro à
-chaque redémarrage. Un champ piège écarte les robots les plus simples.
+pas à inonder la boîte de quelqu'un d'autre :
+
+- 3 envois par adresse et par 24 heures. Une variante `nom+autre@` compte pour la même adresse, et un envoi raté ne compte pas.
+- 10 demandes par visiteur et par heure. Le visiteur est l'adresse vue par notre proxy, la dernière de `X-Forwarded-For`.
+- 300 envois par 24 heures pour tout le site. Au-delà, le serveur répond 503 et l'écrit dans les logs.
+
+Les compteurs sont en mémoire et repartent de zéro à chaque redémarrage. Un champ piège écarte
+les robots les plus simples.
 
 ## Désinscription
 

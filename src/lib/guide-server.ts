@@ -3,9 +3,9 @@
  * rate limit, then the email with the download link and the Google contact.
  * The route in `src/pages/api/freemium/guide.ts` only wires in the environment.
  *
- * The email is what the visitor is waiting for, so it decides the reply. The
- * contact is the owner's record: when Google cannot take it, the owner gets
- * the address by email instead, and the visitor still gets the guide.
+ * The email is what the visitor is waiting for, so it alone decides the reply.
+ * The contact is the owner's record and is saved in the background: when Google
+ * cannot take it, the owner gets the address by email instead.
  */
 import { BodyTooLarge, escapeHtml, readBounded } from "./contact-server.ts";
 import { GUIDE, GUIDE_BODY_BYTES, validateGuideRequest } from "./guide.ts";
@@ -30,10 +30,12 @@ export interface GuideDeps {
   send: ((mail: Mail) => Promise<unknown>) | null;
   /** Adds the address to the contact list; null when Google is not configured. */
   saveContact: ((email: string, note: string) => Promise<unknown>) | null;
-  /** True when this address or this visitor asked too often. */
-  limited: (key: string) => boolean;
+  /** Counts guide emails per address, per visitor and in total. */
+  limits: Limits;
   /** Address of the visitor, for the rate limit. */
   clientAddress: string;
+  /** Receives the contact save, which outlives the reply. Tests await it. */
+  background?: (work: Promise<unknown>) => void;
   timeoutMs?: number;
   now?: () => Date;
   log?: Pick<Console, "warn" | "error" | "info">;
@@ -52,21 +54,37 @@ function fail(status: number, error: string, message: string, fields?: Record<st
   return reply(status, { ok: false, error, message, ...(fields ? { fields } : {}) });
 }
 
+export interface Limiter {
+  /** True when `key` already used its allowance. Does not count. */
+  over(key: string): boolean;
+  /** Count one event for `key`. */
+  record(key: string): void;
+}
+
+export interface Limits {
+  address: Limiter;
+  visitor: Limiter;
+  /** Every guide email, whoever asked: a ceiling on what the endpoint can send in a day. */
+  total: Limiter;
+}
+
 /** Counts events per key in a sliding window, in memory: one server process serves the site. */
-export function createLimiter(max: number, windowMs: number, now: () => number = Date.now): (key: string) => boolean {
+export function createLimiter(max: number, windowMs: number, now: () => number = Date.now): Limiter {
   const seen = new Map<string, number[]>();
-  return (key) => {
-    const since = now() - windowMs;
-    const recent = (seen.get(key) ?? []).filter((at) => at > since);
-    if (recent.length >= max) {
-      seen.set(key, recent);
-      return true;
-    }
-    recent.push(now());
-    seen.set(key, recent);
-    if (seen.size > 5000) for (const [k, times] of seen) if (times.every((at) => at <= since)) seen.delete(k);
-    return false;
+  const recent = (key: string) => (seen.get(key) ?? []).filter((at) => at > now() - windowMs);
+  return {
+    over: (key) => recent(key).length >= max,
+    record(key) {
+      seen.set(key, [...recent(key), now()]);
+      if (seen.size > 5000) for (const k of seen.keys()) if (recent(k).length === 0) seen.delete(k);
+    },
   };
+}
+
+/** One key per mailbox: case and a `+tag` do not make a new address for the limit. */
+export function addressKey(email: string): string {
+  const at = email.lastIndexOf("@");
+  return `${email.slice(0, at).split("+")[0]}@${email.slice(at + 1)}`.toLowerCase();
 }
 
 export function buildGuideMail(email: string, link: string): Mail {
@@ -102,13 +120,14 @@ export function buildGuideMail(email: string, link: string): Mail {
 }
 
 /** Sent to the owner when Google Contacts could not take an address, so it is not lost. */
-export function buildOwnerAlert(email: string, reason: string, when: Date): Mail {
+export function buildOwnerAlert(email: string, reason: string, when: Date, mailed: boolean): Mail {
+  const what = mailed ? "Le guide a été envoyé à" : "Le guide a été demandé, mais son e-mail n'est pas parti, pour";
   return {
     from: GUIDE_FROM,
     to: [OWNER],
     subject: "Guide : un contact n'a pas pu être enregistré",
-    text: `Le guide a été envoyé à ${email} le ${when.toISOString()}, mais l'adresse n'a pas été ajoutée au libellé « ${GUIDE.contactLabel} » de Google Contacts.\n\nRaison : ${reason}\n\nAjoutez-la à la main.`,
-    html: `<p>Le guide a été envoyé à <strong>${escapeHtml(email)}</strong> le ${when.toISOString()}, mais l'adresse n'a pas été ajoutée au libellé «&nbsp;${escapeHtml(GUIDE.contactLabel)}&nbsp;» de Google Contacts.</p><p>Raison : ${escapeHtml(reason)}</p><p>Ajoutez-la à la main.</p>`,
+    text: `${what} ${email} le ${when.toISOString()}. L'adresse n'a pas été ajoutée au libellé « ${GUIDE.contactLabel} » de Google Contacts.\n\nRaison : ${reason}\n\nAjoutez-la à la main.`,
+    html: `<p>${escapeHtml(what)} <strong>${escapeHtml(email)}</strong> le ${when.toISOString()}. L'adresse n'a pas été ajoutée au libellé «&nbsp;${escapeHtml(GUIDE.contactLabel)}&nbsp;» de Google Contacts.</p><p>Raison : ${escapeHtml(reason)}</p><p>Ajoutez-la à la main.</p>`,
   };
 }
 
@@ -153,34 +172,46 @@ export async function handleGuideRequest(request: Request, deps: GuideDeps): Pro
     return fail(503, "unavailable", "L'envoi du guide est momentanément indisponible.");
   }
 
-  // This endpoint emails an address the visitor typed: without a limit it could
-  // be used to flood somebody else's inbox.
-  if (deps.limited(`email:${email.toLowerCase()}`) || deps.limited(`visitor:${deps.clientAddress}`)) {
+  // This endpoint emails an address a stranger typed: without limits it could be
+  // used to flood somebody else's inbox. The visitor is counted at each try, the
+  // address and the total only when an email really left.
+  const address = addressKey(email);
+  if (deps.limits.total.over("all")) {
+    log.error("[GUIDE] the daily ceiling of guide emails is reached");
+    return fail(503, "unavailable", "L'envoi du guide est momentanément indisponible.");
+  }
+  if (deps.limits.address.over(address) || deps.limits.visitor.over(deps.clientAddress)) {
     return fail(429, "too_many_requests", "Le guide vient déjà d'être envoyé. Regardez votre boîte mail, puis réessayez plus tard.");
   }
+  deps.limits.visitor.record(deps.clientAddress);
 
+  const send = deps.send;
   const now = deps.now?.() ?? new Date();
   const link = downloadUrl(deps.siteUrl, signDownloadToken(deps.linkSecret, now));
   const note = `A demandé le guide « ${GUIDE.title} » le ${now.toISOString().slice(0, 10)} sur ligerianlabs.fr${GUIDE.pagePath} et a accepté de recevoir les e-mails de Ligerian Labs.`;
 
-  const [mailed, saved] = await Promise.allSettled([
-    within(deps.send(buildGuideMail(email, link)), timeoutMs, "guide email"),
-    deps.saveContact ? within(deps.saveContact(email, note), timeoutMs, "contact save") : Promise.reject(new Error("Google Contacts is not configured")),
-  ]);
+  const mailed = within(send(buildGuideMail(email, link)), timeoutMs, "guide email").then(
+    () => true,
+    (err) => (log.error(`[GUIDE] guide email failed: ${reasonOf(err)}`), false),
+  );
 
-  if (saved.status === "rejected") {
-    const reason = reasonOf(saved.reason);
-    log.error(`[GUIDE] contact not saved: ${reason}`);
-    await within(deps.send(buildOwnerAlert(email, reason, now)), timeoutMs, "owner alert").catch((err) => {
-      log.error(`[GUIDE] owner alert failed too, address only in this log: ${email} (${reasonOf(err)})`);
-    });
-  }
+  // Not awaited: Google takes its writes one at a time, and a visitor must not
+  // wait behind other people's. Its own calls time out; nothing here cuts it short.
+  const saving = (deps.saveContact ? deps.saveContact(email, note) : Promise.reject(new Error("Google Contacts is not configured"))).then(
+    (outcome) => log.info(`[GUIDE] contact ${String(outcome)}`),
+    async (err) => {
+      const reason = reasonOf(err);
+      log.error(`[GUIDE] contact not saved: ${reason}`);
+      await within(send(buildOwnerAlert(email, reason, now, await mailed)), timeoutMs, "owner alert").catch((alertErr) => {
+        log.error(`[GUIDE] owner alert failed too, address only in this log: ${email} (${reasonOf(alertErr)})`);
+      });
+    },
+  );
+  deps.background?.(saving);
 
-  if (mailed.status === "rejected") {
-    log.error(`[GUIDE] guide email failed: ${reasonOf(mailed.reason)}`);
-    return fail(502, "mail_failed", "L'e-mail n'a pas pu être envoyé. Réessayez dans un instant.");
-  }
+  if (!(await mailed)) return fail(502, "mail_failed", "L'e-mail n'a pas pu être envoyé. Réessayez dans un instant.");
 
-  log.info(`[GUIDE] sent (contact ${saved.status === "fulfilled" ? String(saved.value) : "not saved"})`);
+  deps.limits.address.record(address);
+  deps.limits.total.record("all");
   return reply(200, { ok: true });
 }
