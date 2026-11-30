@@ -41,7 +41,8 @@ export async function startServer(): Promise<TestServer> {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, HOST: "127.0.0.1", PORT: String(port), CONTACT_LEADS_DIR: leadsDir };
-  delete env.RESEND_API_KEY;
+  // No mail, no Google and no signed links: a developer's own variables must not leak into a test run.
+  for (const key of ["RESEND_API_KEY", "GUIDE_LINK_SECRET", "GOOGLE_SERVICE_ACCOUNT_KEY", "GOOGLE_CONTACTS_USER"]) delete env[key];
   let serverLog = "";
   const server: ChildProcess = spawn(process.execPath, [ENTRY], { cwd: workDir, env, stdio: ["ignore", "pipe", "pipe"] });
   server.stdout?.on("data", (d) => (serverLog += d));

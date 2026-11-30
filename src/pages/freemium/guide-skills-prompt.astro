@@ -1,0 +1,318 @@
+---
+export const prerender = true;
+import Base from "../../layouts/Base.astro";
+import SectionBar from "../../components/SectionBar.astro";
+import CtaBand from "../../components/CtaBand.astro";
+import { LIMITS } from "../../lib/contact.ts";
+import { GUIDE } from "../../lib/guide.ts";
+
+const CONTACT_EMAIL = "bonjour@ligerianlabs.fr";
+
+const skills = [
+  { name: "Self-improving knowledge base", by: "Ligerian Labs", what: "Une base de connaissances que vos agents entretiennent, et dont vous validez chaque changement." },
+  { name: "Grilling", by: "Matt Pocock", what: "L'agent vous interroge sur votre plan jusqu'à ce que plus rien n'y soit supposé." },
+  { name: "Council", by: "Theo Browne", what: "Trois modèles de trois fournisseurs relisent le travail, jusqu'à ce que les trois soient satisfaits." },
+  { name: "File PR", by: "Theo Browne", what: "Une pull request qu'on a envie de lire : le problème d'abord, la correction ensuite." },
+  { name: "Full send", by: "Theo Browne", what: "De l'état actuel du travail à une pull request fusionnée, sans personne pour surveiller." },
+  { name: "Unslop", by: "Lauren Tan", what: "Un texte qui ne donne pas l'impression d'avoir été écrit par une machine." },
+];
+
+const moments = [
+  { when: "Premier prompt", what: "Pour que l'agent pose ses questions au lieu de deviner." },
+  { when: "Avant de lancer le travail", what: "Pour retirer chaque raison de s'arrêter tant que vous êtes au clavier." },
+  { when: "Le brief", what: "Pour que « terminé » veuille dire la même chose pour vous et pour lui." },
+  { when: "Le feu vert", what: "Pour qu'il travaille jusqu'au bout, sans rendre la main à chaque étape." },
+  { when: "La fin", what: "Pour un rapport qui se lit en une minute." },
+];
+
+const pageSchema = {
+  "@type": "WebPage",
+  "@id": "https://ligerianlabs.fr/freemium/guide-skills-prompt/#page",
+  name: `Guide gratuit : ${GUIDE.title}`,
+  about: { "@id": "https://ligerianlabs.fr/#organization" },
+};
+---
+
+<Base
+  title="Guide gratuit : six skills et cinq phrases pour vos agents de code | Ligerian Labs"
+  description="Les six skills à installer sur un agent de code et les cinq phrases à lui dire pour qu'il aille au bout de la tâche. Un PDF de 18 pages, envoyé par e-mail."
+  ogTitle="Six skills, cinq phrases : le guide gratuit"
+  ogDescription="Ce qu'on installe sur un agent de code, et ce qu'on lui dit, pour qu'il aille au bout de la tâche."
+  structuredData={pageSchema}
+>
+  <header class="ll-sec">
+    <div class="ll-wrap ll-hero">
+      <div class="ll-hero__main" style="gap:20px">
+        <div class="ll-mono" style="font-size:12px;letter-spacing:.16em">Guide gratuit · PDF · 18 pages</div>
+        <h1 class="ll-h1">Six skills,<br />cinq phrases</h1>
+        <p class="ll-lede" style="max-width:46ch">
+          Ce que j'installe sur chaque agent de code, et ce que je lui dis, pour qu'il aille au bout
+          de la tâche. Donnez votre adresse, le guide arrive par e-mail.
+        </p>
+
+        <div id="guide-notice" class="ll-alert ll-alert--err" role="status" hidden>
+          <p id="guide-notice-body"></p>
+        </div>
+
+        <div id="guide-success" class="ll-alert ll-alert--ok" tabindex="-1" hidden>
+          <div class="ll-mono" style="color:inherit">C'est envoyé</div>
+          <p>Regardez votre boîte mail : le guide arrive depuis {CONTACT_EMAIL}, avec un lien de téléchargement valable {GUIDE.linkDays} jours.</p>
+          <p>Rien reçu après quelques minutes&nbsp;? Regardez dans les indésirables, ou écrivez-nous à <a href={`mailto:${CONTACT_EMAIL}`} style="color:inherit;text-decoration:underline">{CONTACT_EMAIL}</a>.</p>
+        </div>
+
+        <div id="guide-alert" class="ll-alert ll-alert--err" role="alert" tabindex="-1" hidden>
+          <div class="ll-mono" style="color:inherit" id="guide-alert-title"></div>
+          <p id="guide-alert-body"></p>
+        </div>
+
+        <form id="guide-form" class="guide-form" novalidate>
+          <div class="ll-field">
+            <label class="ll-label" for="guide-email">Votre adresse e-mail</label>
+            <div class="guide-form__row">
+              <input class="ll-input" id="guide-email" type="email" name="email" required maxlength={LIMITS.email} autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="vous@entreprise.fr" aria-describedby="guide-consent error-email" />
+              <button type="submit" class="ll-btn ll-btn--lg" id="guide-submit">Recevoir le guide →</button>
+            </div>
+            <p class="guide-error" id="error-email" hidden></p>
+          </div>
+
+          <div class="ll-hp" aria-hidden="true">
+            <label>
+              Ne remplissez pas ce champ
+              <input type="text" name="website" tabindex="-1" autocomplete="off" />
+            </label>
+          </div>
+
+          <p class="guide-consent" id="guide-consent">
+            En demandant le guide, vous acceptez de recevoir les e-mails de Ligerian Labs. Vous pouvez
+            vous désinscrire à tout moment, en répondant «&nbsp;stop&nbsp;» à l'un d'eux. Votre adresse
+            n'est ni revendue ni partagée. <a href="/mentions-legales/">Mentions légales</a>.
+          </p>
+        </form>
+      </div>
+
+      <div class="ll-hero__aside ll-hero__aside--panel guide-cover">
+        <img
+          src="/freemium/guide-skills-prompt-couverture.webp"
+          width="880"
+          height="920"
+          alt={`Couverture du guide « ${GUIDE.title} », par Valentin Dosimont, Ligerian Labs`}
+          loading="eager"
+          decoding="async"
+        />
+      </div>
+    </div>
+  </header>
+
+  <SectionBar label="Partie 1 — Six skills" note="À installer une fois" />
+  <section class="ll-sec">
+    <div class="ll-wrap ll-pad">
+      <p class="ll-lede" style="max-width:62ch;margin:0 0 28px 0">
+        Un skill est un dossier qui contient un fichier Markdown. Ce fichier apprend une procédure
+        à l'agent. Le guide présente les six que je mets sur chaque machine, avec un schéma par skill.
+      </p>
+      <div class="ll-grid ll-grid--3 ll-grid--boxed guide-grid">
+        {skills.map((skill, i) => (
+          <div class="ll-cell" style="gap:10px">
+            <span class="ll-mono ll-mono--cobalt">{String(i + 1).padStart(2, "0")} · {skill.by}</span>
+            <h3 class="ll-h3">{skill.name}</h3>
+            <p style="margin:0;font-size:15.5px;line-height:1.5;color:var(--ink-soft)">{skill.what}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <SectionBar label="Partie 2 — Cinq phrases" note="À dire à chaque tâche" />
+  <section class="ll-sec">
+    <div class="ll-wrap ll-pad">
+      <p class="ll-lede" style="max-width:62ch;margin:0 0 20px 0">
+        Cinq formulations qui changeront les résultats de vos agents. Le guide donne chaque phrase,
+        le moment où la dire, pourquoi elle marche et ce qui revient.
+      </p>
+      <div class="ll-nlist">
+        {moments.map((moment, i) => (
+          <div class="ll-nrow">
+            <span class="ll-nrow__num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+            <span><strong>{moment.when}.</strong> {moment.what}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <SectionBar label="Les skills sont en libre accès" note="github.com/Ligerian-labs/agent-skills" noteHref={GUIDE.skillsRepo} />
+  <section class="ll-sec">
+    <div class="ll-wrap ll-pad">
+      <p class="ll-lede" style="max-width:62ch;margin:0">
+        Cinq des six skills ont été écrits par Theo Browne, Matt Pocock et Lauren Tan. Leurs fichiers
+        sont copiés sans modification dans un dépôt public qui suit leurs mises à jour. Le guide
+        explique comment s'en servir.
+      </p>
+    </div>
+  </section>
+
+  <CtaBand
+    title="Un agent<br />à mettre au travail&nbsp;?"
+    body="Nous concevons et mettons en production des agents et des logiciels sur mesure, depuis Angers."
+  />
+</Base>
+
+<style>
+  .ll-alert[hidden],
+  .guide-form[hidden] {
+    display: none;
+  }
+  .guide-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 620px;
+  }
+  .guide-form__row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .guide-form__row .ll-input {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  .guide-consent {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink-soft);
+  }
+  .guide-error {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .guide-error::before {
+    content: "Erreur — ";
+  }
+  /* Not colour alone: a heavy left edge marks the invalid field. */
+  .ll-input[aria-invalid="true"] {
+    border-left-width: 8px;
+  }
+  .guide-cover {
+    justify-content: center;
+    align-items: center;
+  }
+  .guide-cover img {
+    display: block;
+    width: 100%;
+    max-width: 440px;
+    height: auto;
+    border: 2px solid var(--ink);
+  }
+  @media (max-width: 900px) {
+    .guide-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { requestGuide } from "../../lib/guide-client.ts";
+
+  const form = document.getElementById("guide-form") as HTMLFormElement | null;
+  const input = document.getElementById("guide-email") as HTMLInputElement | null;
+  const error = document.getElementById("error-email");
+  const success = document.getElementById("guide-success");
+  const alertBox = document.getElementById("guide-alert");
+  const alertTitle = document.getElementById("guide-alert-title");
+  const alertBody = document.getElementById("guide-alert-body");
+  const submit = document.getElementById("guide-submit") as HTMLButtonElement | null;
+  let sending = false;
+
+  // The download link sends people back here when it cannot serve the file.
+  const NOTICES: Record<string, string> = {
+    expire: "Ce lien de téléchargement a expiré. Redemandez le guide : un nouveau lien part aussitôt.",
+    invalide: "Ce lien de téléchargement n'est pas valide. Redemandez le guide pour en recevoir un nouveau.",
+    indisponible: "Le fichier est momentanément indisponible. Réessayez dans quelques minutes avec le lien reçu par e-mail.",
+  };
+  const notice = NOTICES[new URLSearchParams(location.search).get("lien") ?? ""];
+  if (notice) {
+    const box = document.getElementById("guide-notice");
+    const body = document.getElementById("guide-notice-body");
+    if (box && body) {
+      body.textContent = notice;
+      box.hidden = false;
+    }
+  }
+
+  function showError(message: string) {
+    if (error) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+    input?.setAttribute("aria-invalid", "true");
+    input?.focus();
+  }
+
+  function clearError() {
+    if (error) {
+      error.hidden = true;
+      error.textContent = "";
+    }
+    input?.removeAttribute("aria-invalid");
+  }
+
+  function finish() {
+    sending = false;
+    if (submit) {
+      submit.disabled = false;
+      submit.textContent = "Recevoir le guide →";
+    }
+    form?.removeAttribute("aria-busy");
+  }
+
+  input?.addEventListener("input", clearError);
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    if (alertBox) alertBox.hidden = true;
+    clearError();
+
+    const data = new FormData(form);
+    sending = true;
+    form.setAttribute("aria-busy", "true");
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = "Envoi…";
+    }
+
+    const outcome = await requestGuide(
+      { email: String(data.get("email") ?? ""), website: String(data.get("website") ?? "") },
+      {
+        fetch: window.fetch.bind(window),
+        capture: (name, properties) => (window as any).posthog?.capture?.(name, properties),
+      },
+    );
+
+    if (outcome.status === "invalid") {
+      finish();
+      showError(outcome.message);
+    } else if (outcome.status === "failed") {
+      finish();
+      if (alertBox && alertTitle && alertBody) {
+        alertTitle.textContent = outcome.reason === "limited" ? "Déjà envoyé" : "L'envoi a échoué";
+        alertBody.textContent =
+          outcome.reason === "network"
+            ? "Le serveur ne répond pas. Vérifiez votre connexion et réessayez."
+            : (outcome.message ?? "Le guide n'a pas pu être envoyé. Réessayez dans un instant.");
+        alertBox.hidden = false;
+        alertBox.focus();
+      }
+    } else {
+      form.hidden = true;
+      sending = false;
+      if (success) {
+        success.hidden = false;
+        success.focus();
+      }
+    }
+  });
+</script>

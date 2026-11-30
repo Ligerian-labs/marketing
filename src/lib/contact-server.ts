@@ -53,10 +53,10 @@ function fail(status: number, error: string, message: string, fields?: ContactEr
   return reply(status, { ok: false, error, message, ...(fields ? { fields } : {}) });
 }
 
-class BodyTooLarge extends Error {}
+export class BodyTooLarge extends Error {}
 
 /** Read at most `max` bytes, refusing early on the declared length and again while streaming. */
-async function readBounded(request: Request, max: number): Promise<string> {
+export async function readBounded(request: Request, max: number): Promise<string> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > max) throw new BodyTooLarge();
   if (!request.body) return "";
