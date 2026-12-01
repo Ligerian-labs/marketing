@@ -167,7 +167,7 @@ async function findByEmail(env: ContactsEnv, email: string): Promise<Person | nu
   // Google asks for a search with an empty query first, to refresh the index it
   // searches, then a short wait before the real search.
   await call(env, "GET", `people:searchContacts?${new URLSearchParams({ query: "", readMask: "emailAddresses" })}`).catch(() => {});
-  await new Promise((done) => setTimeout(done, env.searchDelayMs ?? 2000));
+  await new Promise((done) => setTimeout(done, env.searchDelayMs ?? 1000));
   const query = new URLSearchParams({ query: email, readMask: "emailAddresses,memberships", pageSize: "10" });
   const found = await call<{ results?: { person?: Person }[] }>(env, "GET", `people:searchContacts?${query}`);
   const wanted = email.toLowerCase();

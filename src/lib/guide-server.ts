@@ -1,11 +1,13 @@
 /**
  * Server side of the guide request: bounded body read, honeypot, validation,
- * rate limit, then the email with the download link and the Google contact.
- * The route in `src/pages/api/freemium/guide.ts` only wires in the environment.
+ * rate limit, then the address is recorded, and only then the visitor gets a
+ * download link. The route in `src/pages/api/freemium/guide.ts` only wires in
+ * the environment.
  *
- * The email is what the visitor is waiting for, so it alone decides the reply.
- * The contact is the owner's record and is saved in the background: when Google
- * cannot take it, the owner gets the address by email instead.
+ * The address is the price of the guide, so recording it decides the reply:
+ * Google Contacts first, and when Google cannot take it, an email to the owner
+ * with the address. No record, no download. The copy of the guide sent by
+ * email leaves in the background and never holds the download back.
  */
 import { BodyTooLarge, escapeHtml, readBounded } from "./contact-server.ts";
 import { GUIDE, GUIDE_BODY_BYTES, validateGuideRequest } from "./guide.ts";
@@ -36,9 +38,12 @@ export interface GuideDeps {
   limits: Limits;
   /** Address of the visitor, for the rate limit. */
   clientAddress: string;
-  /** Receives the contact save, which outlives the reply. Tests await it. */
+  /** Receives the email copy, which outlives the reply. Tests await it. */
   background?: (work: Promise<unknown>) => void;
+  /** Longest wait for one email to leave. */
   timeoutMs?: number;
+  /** Longest wait for Google Contacts before the owner is told instead. */
+  saveTimeoutMs?: number;
   now?: () => Date;
   log?: Pick<Console, "warn" | "error" | "info">;
 }
@@ -121,15 +126,14 @@ export function buildGuideMail(email: string, link: string): Mail {
   };
 }
 
-/** Sent to the owner when Google Contacts could not take an address, so it is not lost. */
-export function buildOwnerAlert(email: string, reason: string, when: Date, mailed: boolean): Mail {
-  const what = mailed ? "Le guide a été envoyé à" : "Le guide a été demandé, mais son e-mail n'est pas parti, pour";
+/** Sent to the owner when Google Contacts could not take an address: this email is then the record. */
+export function buildOwnerAlert(email: string, reason: string, when: Date): Mail {
   return {
     from: GUIDE_FROM,
     to: [OWNER],
-    subject: "Guide : un contact n'a pas pu être enregistré",
-    text: `${what} ${email} le ${when.toISOString()}. L'adresse n'a pas été ajoutée au libellé « ${GUIDE.contactLabel} » de Google Contacts.\n\nRaison : ${reason}\n\nAjoutez-la à la main.`,
-    html: `<p>${escapeHtml(what)} <strong>${escapeHtml(email)}</strong> le ${when.toISOString()}. L'adresse n'a pas été ajoutée au libellé «&nbsp;${escapeHtml(GUIDE.contactLabel)}&nbsp;» de Google Contacts.</p><p>Raison : ${escapeHtml(reason)}</p><p>Ajoutez-la à la main.</p>`,
+    subject: "Guide : un contact à ajouter à la main",
+    text: `${email} a demandé le guide le ${when.toISOString()}. L'adresse n'a pas pu être ajoutée au libellé « ${GUIDE.contactLabel} » de Google Contacts.\n\nRaison : ${reason}\n\nAjoutez-la à la main.`,
+    html: `<p><strong>${escapeHtml(email)}</strong> a demandé le guide le ${when.toISOString()}. L'adresse n'a pas pu être ajoutée au libellé «&nbsp;${escapeHtml(GUIDE.contactLabel)}&nbsp;» de Google Contacts.</p><p>Raison : ${escapeHtml(reason)}</p><p>Ajoutez-la à la main.</p>`,
   };
 }
 
@@ -174,50 +178,54 @@ export async function handleGuideRequest(request: Request, deps: GuideDeps): Pro
     return fail(503, "unavailable", "L'envoi du guide est momentanément indisponible.");
   }
 
-  // This endpoint emails an address a stranger typed: without limits it could be
-  // used to flood somebody else's inbox. The visitor is counted at each try, the
-  // address and the total only when an email really left.
-  const address = addressKey(email);
-  if (deps.limits.total.over("all")) {
-    log.error("[GUIDE] the daily ceiling of guide emails is reached");
-    return fail(503, "unavailable", "L'envoi du guide est momentanément indisponible.");
-  }
-  if (deps.limits.address.over(address) || deps.limits.visitor.over(deps.clientAddress)) {
-    return fail(429, "too_many_requests", "Le guide vient déjà d'être envoyé. Regardez votre boîte mail, puis réessayez plus tard.");
+  if (deps.limits.visitor.over(deps.clientAddress)) {
+    return fail(429, "too_many_requests", "Trop de demandes depuis votre connexion. Réessayez dans une heure.");
   }
   if (!(await deps.ready().catch(() => false))) {
     log.error("[GUIDE] request refused: the PDF cannot be read, so its link would not work");
-    return fail(503, "unavailable", "L'envoi du guide est momentanément indisponible.");
+    return fail(503, "unavailable", "Le guide est momentanément indisponible.");
   }
   deps.limits.visitor.record(deps.clientAddress);
 
   const send = deps.send;
   const now = deps.now?.() ?? new Date();
-  const link = downloadUrl(deps.siteUrl, signDownloadToken(deps.linkSecret, now));
+  const token = signDownloadToken(deps.linkSecret, now);
   const note = `A demandé le guide « ${GUIDE.title} » le ${now.toISOString().slice(0, 10)} sur ligerianlabs.fr${GUIDE.pagePath} et a accepté de recevoir les e-mails de Ligerian Labs.`;
 
-  const mailed = within(send(buildGuideMail(email, link)), timeoutMs, "guide email").then(
-    () => true,
-    (err) => (log.error(`[GUIDE] guide email failed: ${reasonOf(err)}`), false),
-  );
+  // 1. Record the address. Google first; if it cannot, the owner gets it by email.
+  try {
+    const saving = deps.saveContact ? deps.saveContact(email, note) : Promise.reject(new Error("Google Contacts is not configured"));
+    log.info(`[GUIDE] contact ${String(await within(saving, deps.saveTimeoutMs ?? 12000, "contact save"))}`);
+  } catch (err) {
+    const reason = reasonOf(err);
+    log.error(`[GUIDE] contact not saved: ${reason}`);
+    try {
+      await within(send(buildOwnerAlert(email, reason, now)), timeoutMs, "owner alert");
+    } catch (alertErr) {
+      log.error(`[GUIDE] request refused: the address could not be recorded anywhere (${reasonOf(alertErr)})`);
+      return fail(503, "not_saved", "Votre demande n'a pas pu être enregistrée. Réessayez dans un instant.");
+    }
+  }
 
-  // Not awaited: Google takes its writes one at a time, and a visitor must not
-  // wait behind other people's. Its own calls time out; nothing here cuts it short.
-  const saving = (deps.saveContact ? deps.saveContact(email, note) : Promise.reject(new Error("Google Contacts is not configured"))).then(
-    (outcome) => log.info(`[GUIDE] contact ${String(outcome)}`),
-    async (err) => {
-      const reason = reasonOf(err);
-      log.error(`[GUIDE] contact not saved: ${reason}`);
-      await within(send(buildOwnerAlert(email, reason, now, await mailed)), timeoutMs, "owner alert").catch((alertErr) => {
-        log.error(`[GUIDE] owner alert failed too, address only in this log: ${email} (${reasonOf(alertErr)})`);
-      });
-    },
-  );
-  deps.background?.(saving);
+  // 2. The copy by email, in the background. It emails an address a stranger
+  // typed, so it is limited per address and per day: over the limit, the
+  // visitor still downloads the guide, and no email leaves.
+  const address = addressKey(email);
+  if (deps.limits.address.over(address) || deps.limits.total.over("all")) {
+    log.warn("[GUIDE] email copy skipped: the limit for this address or for the day is reached");
+  } else {
+    // Counted when the email really left: a failed send uses up nobody's allowance.
+    const mailing = within(send(buildGuideMail(email, downloadUrl(deps.siteUrl, token))), timeoutMs, "guide email").then(
+      () => {
+        deps.limits.address.record(address);
+        deps.limits.total.record("all");
+        log.info("[GUIDE] email copy sent");
+      },
+      (err) => log.error(`[GUIDE] email copy failed: ${reasonOf(err)}`),
+    );
+    deps.background?.(mailing);
+  }
 
-  if (!(await mailed)) return fail(502, "mail_failed", "L'e-mail n'a pas pu être envoyé. Réessayez dans un instant.");
-
-  deps.limits.address.record(address);
-  deps.limits.total.record("all");
-  return reply(200, { ok: true });
+  // 3. The download, on the page.
+  return reply(200, { ok: true, download: `${GUIDE.downloadPath}?t=${encodeURIComponent(token)}` });
 }

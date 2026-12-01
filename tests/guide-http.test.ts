@@ -67,7 +67,7 @@ describe("POST /api/freemium/guide", () => {
     assert.deepEqual(await response.json(), { ok: true });
   });
 
-  test("without a mail key it says so and never claims the guide was sent", async () => {
+  test("without a mail key it says so and gives no download", async () => {
     const response = await post({ email: "camille@example.invalid", website: "" });
     assert.equal(response.status, 503);
     assert.equal((await response.json()).error, "unavailable");

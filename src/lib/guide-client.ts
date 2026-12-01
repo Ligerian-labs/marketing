@@ -13,7 +13,7 @@ export interface GuideClientEnv {
 
 export type GuideOutcome =
   | { status: "invalid"; message: string }
-  | { status: "sent" }
+  | { status: "ready"; download: string }
   | { status: "failed"; reason: "network" | "server" | "limited"; message?: string };
 
 export async function requestGuide(payload: { email: string; website: string }, env: GuideClientEnv): Promise<GuideOutcome> {
@@ -32,7 +32,7 @@ export async function requestGuide(payload: { email: string; website: string }, 
     return { status: "failed", reason: "network" };
   }
 
-  let result: { ok?: unknown; message?: unknown; fields?: { email?: unknown } } | null = null;
+  let result: { ok?: unknown; message?: unknown; download?: unknown; fields?: { email?: unknown } } | null = null;
   try {
     result = await response.json();
   } catch {
@@ -43,11 +43,14 @@ export async function requestGuide(payload: { email: string; website: string }, 
   if (response.status === 400 && typeof result?.fields?.email === "string") return { status: "invalid", message: result.fields.email };
   if (response.status === 429) return { status: "failed", reason: "limited", message };
   if (!response.ok || result?.ok !== true) return { status: "failed", reason: "server", message };
+  // The page will navigate to this address: only our own download route is followed.
+  const download = result.download;
+  if (typeof download !== "string" || !download.startsWith(`${GUIDE.downloadPath}?t=`)) return { status: "failed", reason: "server" };
 
   try {
     env.capture?.("guide_requested", { guide: GUIDE.fileName });
   } catch {
     /* analytics must never affect the visitor */
   }
-  return { status: "sent" };
+  return { status: "ready", download };
 }

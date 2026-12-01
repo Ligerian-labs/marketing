@@ -102,32 +102,75 @@ function harness(overrides: Partial<GuideDeps> = {}) {
 }
 
 describe("request handler", () => {
-  test("sends the guide and saves the contact", async () => {
-    const { mails, contacts, post, settled } = harness();
+  const DOWNLOAD = /^\/api\/freemium\/guide-download\?t=([\w.%-]+)$/;
+
+  test("records the address, then gives the download, and emails a copy", async () => {
+    const order: string[] = [];
+    const { mails, contacts, post, settled } = harness({
+      saveContact: async (email, note) => (order.push("saved"), contacts.push({ email, note }), "created"),
+      send: async (mail) => (order.push("mailed"), void mails.push(mail)),
+    });
     const response = await post({ email: "camille@example.invalid", website: "" });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true });
-    await settled();
-
-    assert.equal(mails.length, 1);
-    assert.deepEqual(mails[0].to, ["camille@example.invalid"]);
-    const link = /https:\/\/ligerianlabs\.fr\/api\/freemium\/guide-download\?t=([\w.%-]+)/.exec(mails[0].text);
-    assert.ok(link, "the text part carries the link");
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    const link = DOWNLOAD.exec(body.download);
+    assert.ok(link, "the reply carries the download address");
     assert.equal(verifyDownloadToken(SECRET, decodeURIComponent(link[1]), NOW), "valid");
-    assert.ok(mails[0].html.includes(link[0].replace("&", "&amp;")), "the html part carries the same link");
-    assert.match(mails[0].text, /répondez « stop »/, "the mail says how to leave the list");
-    assert.match(mails[0].headers?.["List-Unsubscribe"] ?? "", /^<mailto:bonjour@ligerianlabs\.fr/);
+    await settled();
+    assert.deepEqual(order, ["saved", "mailed"], "the address is recorded before anything else");
 
     assert.equal(contacts.length, 1);
     assert.equal(contacts[0].email, "camille@example.invalid");
     assert.match(contacts[0].note, /2026-11-30/);
     assert.match(contacts[0].note, /a accepté de recevoir les e-mails/);
+
+    assert.equal(mails.length, 1);
+    assert.deepEqual(mails[0].to, ["camille@example.invalid"]);
+    assert.ok(mails[0].text.includes(`https://ligerianlabs.fr${body.download}`), "the copy carries the same link, absolute");
+    assert.match(mails[0].text, /répondez « stop »/, "the mail says how to leave the list");
+    assert.match(mails[0].headers?.["List-Unsubscribe"] ?? "", /^<mailto:bonjour@ligerianlabs\.fr/);
+  });
+
+  test("the download does not wait for the email copy, and a failed copy does not take it back", async () => {
+    for (const send of [() => new Promise<never>(() => {}), async () => Promise.reject(new Error("resend is down"))]) {
+      const { contacts, post } = harness({ send, timeoutMs: 20 });
+      const response = await post({ email: "camille@example.invalid" });
+      assert.equal(response.status, 200);
+      assert.match((await response.json()).download, DOWNLOAD);
+      assert.equal(contacts.length, 1);
+    }
+  });
+
+  test("when Google cannot take the address, the owner gets it by email before the download is given", async () => {
+    for (const saveContact of [null, async () => Promise.reject(new Error("People API POST people:createContact failed: 403")), () => new Promise<never>(() => {})]) {
+      const { mails, post, settled } = harness({ saveContact, saveTimeoutMs: 20 });
+      const response = await post({ email: "camille@example.invalid" });
+      assert.equal(response.status, 200);
+      assert.match((await response.json()).download, DOWNLOAD);
+      assert.equal(mails[0].to[0], OWNER, "the owner's email left first");
+      assert.match(mails[0].text, /^camille@example\.invalid a demandé le guide/);
+      await settled();
+      assert.deepEqual(mails.map((mail) => mail.to[0]), [OWNER, "camille@example.invalid"]);
+    }
+  });
+
+  test("no record, no download: when neither Google nor the owner's email works, the request is refused", async () => {
+    const { mails, post, settled } = harness({ saveContact: null, send: async () => Promise.reject(new Error("resend is down")) });
+    const response = await post({ email: "camille@example.invalid" });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.error, "not_saved");
+    assert.equal(body.download, undefined);
+    await settled();
+    assert.equal(mails.length, 0);
   });
 
   test("a filled honeypot looks accepted and does nothing", async () => {
     const { mails, contacts, post } = harness();
     const response = await post({ email: "bot@example.invalid", website: "https://spam.example" });
     assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true }, "no download address for a bot");
     assert.equal(mails.length + contacts.length, 0);
   });
 
@@ -157,7 +200,7 @@ describe("request handler", () => {
     }
   });
 
-  test("no email leaves when the PDF cannot be served, and nothing is counted or saved", async () => {
+  test("nothing is recorded or sent when the PDF cannot be served", async () => {
     for (const ready of [async () => false, async () => Promise.reject(new Error("disk error"))]) {
       const { mails, contacts, post, settled, deps } = harness({ ready });
       const response = await post({ email: "camille@example.invalid" });
@@ -169,102 +212,49 @@ describe("request handler", () => {
     }
   });
 
-  test("when Google refuses the contact, the owner gets the address and the visitor still gets the guide", async () => {
-    for (const saveContact of [null, async () => Promise.reject(new Error("People API POST people:createContact failed: 403"))]) {
-      const { mails, post, settled } = harness({ saveContact });
-      const response = await post({ email: "camille@example.invalid" });
-      assert.equal(response.status, 200);
-      await settled();
-      assert.equal(mails.length, 2);
-      const alert = mails.find((mail) => mail.to[0] === OWNER);
-      assert.ok(alert, "an alert went to the owner");
-      assert.match(alert.text, /^Le guide a été envoyé à camille@example\.invalid/);
-      assert.ok(mails.some((mail) => mail.to[0] === "camille@example.invalid"));
-    }
-  });
-
-  test("when the guide email fails the visitor is told, and the contact is still saved", async () => {
-    const { contacts, post, settled } = harness({ send: async () => Promise.reject(new Error("resend is down")) });
-    const response = await post({ email: "camille@example.invalid" });
-    assert.equal(response.status, 502);
-    assert.equal((await response.json()).error, "mail_failed");
-    await settled();
-    assert.equal(contacts.length, 1);
-  });
-
-  test("the visitor does not wait for Google, and a slow save raises no alert", async () => {
-    let release = () => {};
-    const slow = new Promise<string>((done) => (release = () => done("created")));
-    const { mails, post, settled } = harness({ saveContact: () => slow, timeoutMs: 20 });
-    const response = await post({ email: "camille@example.invalid" });
-    assert.equal(response.status, 200, "the reply came while the save was still running");
-    await new Promise((r) => setTimeout(r, 60));
-    release();
-    await settled();
-    assert.deepEqual(mails.map((mail) => mail.to[0]), ["camille@example.invalid"]);
-  });
-
-  test("when neither the mail nor the contact works, the owner alert does not claim the guide was sent", async () => {
-    const sent: Mail[] = [];
-    let calls = 0;
-    const send = async (mail: Mail) => {
-      if (calls++ === 0) throw new Error("resend refused the address");
-      sent.push(mail);
-    };
-    const { post, settled } = harness({ send, saveContact: null });
-    assert.equal((await post({ email: "camille@example.invalid" })).status, 502);
-    await settled();
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].text, /^Le guide a été demandé, mais son e-mail n'est pas parti, pour camille@example\.invalid/);
-  });
-
-  test("a slow mail provider ends in a failure, not a hanging request", async () => {
-    const { post } = harness({ send: () => new Promise(() => {}), timeoutMs: 20 });
-    assert.equal((await post({ email: "camille@example.invalid" })).status, 502);
-  });
-
-  test("an address gets the guide three times, then is told to look at its inbox", async () => {
-    const { mails, post } = harness();
-    const statuses = [];
+  test("an address is emailed three times a day at most, and still gets its download after that", async () => {
+    const { mails, contacts, post, settled } = harness();
     for (const email of ["camille@example.invalid", "Camille@Example.invalid", "camille+bis@example.invalid", "camille@example.invalid"]) {
-      statuses.push((await post({ email })).status);
+      const response = await post({ email });
+      assert.equal(response.status, 200);
+      assert.match((await response.json()).download, DOWNLOAD);
+      await settled();
     }
-    assert.deepEqual(statuses, [200, 200, 200, 429]);
-    assert.equal(mails.length, 3);
+    assert.equal(mails.length, 3, "the fourth request sent no email");
+    assert.equal(contacts.length, 4);
   });
 
-  test("failed sends do not use up an address's allowance", async () => {
+  test("failed copies do not use up an address's allowance", async () => {
     let down = true;
     const sent: Mail[] = [];
     const send = async (mail: Mail) => {
       if (down) throw new Error("resend is down");
       sent.push(mail);
     };
-    const { post } = harness({ send, saveContact: async () => "present" });
-    for (let i = 0; i < 4; i++) assert.equal((await post({ email: "camille@example.invalid" })).status, 502);
+    const { post, settled } = harness({ send, saveContact: async () => "present" });
+    for (let i = 0; i < 4; i++) assert.equal((await post({ email: "camille@example.invalid" })).status, 200);
+    await settled();
     down = false;
     assert.equal((await post({ email: "camille@example.invalid" })).status, 200);
+    await settled();
     assert.equal(sent.length, 1);
   });
 
-  test("a visitor over the limit cannot spend somebody else's allowance", async () => {
+  test("a visitor who asks too often is stopped before anything is recorded", async () => {
     const limits = { ...openLimits(), visitor: createLimiter(2, 1000) };
-    const attacker = harness({ limits, clientAddress: "198.51.100.9" });
+    const { contacts, post } = harness({ limits });
     const statuses = [];
-    for (let i = 0; i < 6; i++) statuses.push((await attacker.post({ email: `stranger${i}@example.invalid` })).status);
-    assert.deepEqual(statuses, [200, 200, 429, 429, 429, 429]);
-    for (let i = 0; i < 4; i++) assert.equal((await attacker.post({ email: "victim@example.invalid" })).status, 429);
-    assert.equal(attacker.mails.some((mail) => mail.to[0] === "victim@example.invalid"), false);
-
-    const victim = harness({ limits, clientAddress: "203.0.113.50" });
-    assert.equal((await victim.post({ email: "victim@example.invalid" })).status, 200, "the victim still gets the guide");
+    for (let i = 0; i < 4; i++) statuses.push((await post({ email: `reader${i}@example.invalid` })).status);
+    assert.deepEqual(statuses, [200, 200, 429, 429]);
+    assert.equal(contacts.length, 2);
   });
 
-  test("the site stops sending at its daily ceiling", async () => {
-    const { mails, post } = harness({ limits: { ...openLimits(), total: createLimiter(2, 1000) } });
-    const statuses = [];
-    for (let i = 0; i < 3; i++) statuses.push((await post({ email: `reader${i}@example.invalid` })).status);
-    assert.deepEqual(statuses, [200, 200, 503]);
+  test("past the site's daily ceiling of emails, downloads go on and no email leaves", async () => {
+    const { mails, post, settled } = harness({ limits: { ...openLimits(), total: createLimiter(2, 1000) } });
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await post({ email: `reader${i}@example.invalid` })).status, 200);
+      await settled();
+    }
     assert.equal(mails.length, 2);
   });
 });
@@ -537,15 +527,24 @@ describe("browser flow", () => {
     assert.equal(calls.length, 0);
   });
 
-  test("a sent guide is reported once to analytics, and analytics cannot break it", async () => {
+  const LINK = "/api/freemium/guide-download?t=1900000000000.abc";
+
+  test("a recorded request gives the download address, reports once to analytics, and analytics cannot break it", async () => {
     const events: string[] = [];
-    const { fetchFn, calls } = answering(200, { ok: true });
-    assert.deepEqual(await requestGuide({ email: "camille@example.invalid", website: "" }, { fetch: fetchFn, capture: (name) => void events.push(name) }), { status: "sent" });
+    const { fetchFn, calls } = answering(200, { ok: true, download: LINK });
+    assert.deepEqual(await requestGuide({ email: "camille@example.invalid", website: "" }, { fetch: fetchFn, capture: (name) => void events.push(name) }), { status: "ready", download: LINK });
     assert.equal(calls[0].url, "/api/freemium/guide");
     assert.deepEqual(JSON.parse(calls[0].init.body), { email: "camille@example.invalid", website: "" });
     assert.deepEqual(events, ["guide_requested"]);
     const throwing = { fetch: fetchFn, capture: () => { throw new Error("blocked"); } };
-    assert.deepEqual(await requestGuide({ email: "camille@example.invalid", website: "" }, throwing), { status: "sent" });
+    assert.deepEqual(await requestGuide({ email: "camille@example.invalid", website: "" }, throwing), { status: "ready", download: LINK });
+  });
+
+  test("the page only follows a download address on our own route", async () => {
+    for (const download of [undefined, 42, "https://evil.example/guide.pdf", "//evil.example/x", "/api/other?t=1", "javascript:alert(1)"]) {
+      const outcome = await requestGuide({ email: "camille@example.invalid", website: "" }, { fetch: answering(200, { ok: true, download }).fetchFn });
+      assert.deepEqual(outcome, { status: "failed", reason: "server" });
+    }
   });
 
   test("tells a refused address, a limit, a server failure and a dead network apart", async () => {
@@ -553,7 +552,7 @@ describe("browser flow", () => {
     assert.deepEqual(await ask(answering(400, { ok: false, fields: { email: "Adresse refusée." } }).fetchFn), { status: "invalid", message: "Adresse refusée." });
     assert.deepEqual(await ask(answering(429, { ok: false, message: "Déjà envoyé." }).fetchFn), { status: "failed", reason: "limited", message: "Déjà envoyé." });
     assert.deepEqual(await ask(answering(502, { ok: false, message: "Mail en panne." }).fetchFn), { status: "failed", reason: "server", message: "Mail en panne." });
-    assert.equal((await ask(answering(200, { ok: false }).fetchFn)).status, "failed", "a 200 that does not say ok is not a sent guide");
+    assert.equal((await ask(answering(200, { ok: false }).fetchFn)).status, "failed", "a 200 that does not say ok is not a recorded request");
     assert.deepEqual(await ask((async () => { throw new TypeError("fetch failed"); }) as typeof fetch), { status: "failed", reason: "network" });
   });
 });
