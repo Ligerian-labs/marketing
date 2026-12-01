@@ -29,7 +29,8 @@ const pageSchema = {
         <h1 class="ll-h1">Six skills,<br />cinq phrases</h1>
         <p class="ll-lede" style="max-width:46ch">
           Ce que j'installe sur chaque agent de code, et ce que je lui dis, pour qu'il aille au bout
-          de la tâche. Donnez votre adresse, le guide arrive par e-mail.
+          de la tâche. Donnez votre adresse : le téléchargement démarre aussitôt, et une copie
+          part par e-mail.
         </p>
 
         <div id="guide-notice" class="ll-alert ll-alert--err" role="status" hidden>
@@ -37,9 +38,9 @@ const pageSchema = {
         </div>
 
         <div id="guide-success" class="ll-alert ll-alert--ok" tabindex="-1" hidden>
-          <div class="ll-mono" style="color:inherit">C'est envoyé</div>
-          <p>Regardez votre boîte mail : le guide arrive depuis {CONTACT_EMAIL}, avec un lien de téléchargement valable {GUIDE.linkDays} jours.</p>
-          <p>Rien reçu après quelques minutes&nbsp;? Regardez dans les indésirables, ou écrivez-nous à <a href={`mailto:${CONTACT_EMAIL}`} style="color:inherit;text-decoration:underline">{CONTACT_EMAIL}</a>.</p>
+          <div class="ll-mono" style="color:inherit">Le téléchargement démarre</div>
+          <p>Rien ne se passe&nbsp;? <a id="guide-download" href={GUIDE.pagePath} style="color:inherit;text-decoration:underline;font-weight:700">Téléchargez le guide ici</a>.</p>
+          <p>Une copie part aussi par e-mail depuis {CONTACT_EMAIL}, avec un lien valable {GUIDE.linkDays} jours.</p>
         </div>
 
         <div id="guide-alert" class="ll-alert ll-alert--err" role="alert" tabindex="-1" hidden>
@@ -149,6 +150,7 @@ const pageSchema = {
   const input = document.getElementById("guide-email") as HTMLInputElement | null;
   const error = document.getElementById("error-email");
   const success = document.getElementById("guide-success");
+  const downloadLink = document.getElementById("guide-download") as HTMLAnchorElement | null;
   const alertBox = document.getElementById("guide-alert");
   const alertTitle = document.getElementById("guide-alert-title");
   const alertBody = document.getElementById("guide-alert-body");
@@ -210,7 +212,7 @@ const pageSchema = {
     form.setAttribute("aria-busy", "true");
     if (submit) {
       submit.disabled = true;
-      submit.textContent = "Envoi…";
+      submit.textContent = "Un instant…";
     }
 
     const outcome = await requestGuide(
@@ -227,21 +229,24 @@ const pageSchema = {
     } else if (outcome.status === "failed") {
       finish();
       if (alertBox && alertTitle && alertBody) {
-        alertTitle.textContent = outcome.reason === "limited" ? "Déjà envoyé" : "L'envoi a échoué";
+        alertTitle.textContent = outcome.reason === "limited" ? "Trop de demandes" : "Ça n'a pas marché";
         alertBody.textContent =
           outcome.reason === "network"
             ? "Le serveur ne répond pas. Vérifiez votre connexion et réessayez."
-            : (outcome.message ?? "Le guide n'a pas pu être envoyé. Réessayez dans un instant.");
+            : (outcome.message ?? "Votre demande n'a pas pu être enregistrée. Réessayez dans un instant.");
         alertBox.hidden = false;
         alertBox.focus();
       }
     } else {
       form.hidden = true;
       sending = false;
+      if (downloadLink) downloadLink.href = outcome.download;
       if (success) {
         success.hidden = false;
         success.focus();
       }
+      // The reply is a file to save, so the browser downloads it and the page stays.
+      window.location.assign(outcome.download);
     }
   });
 </script>

@@ -1,22 +1,24 @@
 # Guide gratuit contre une adresse e-mail
 
-La page `/freemium/guide-skills-prompt/` envoie le guide « Six skills, cinq phrases » à
-l'adresse que le visiteur donne, et range cette adresse dans Google Contacts. Ce document
-décrit le parcours, les variables à régler et ce qui se passe quand un service ne répond pas.
+La page `/freemium/guide-skills-prompt/` donne le guide « Six skills, cinq phrases » en échange
+d'une adresse e-mail. Ce document décrit le parcours, les variables à régler et ce qui se passe
+quand un service ne répond pas.
 
 ## Le parcours
 
 1. Le visiteur saisit son adresse. Le formulaire appelle `POST /api/freemium/guide`.
-2. Le serveur fait deux choses en même temps :
-   - il envoie un e-mail depuis `bonjour@ligerianlabs.fr` (Resend) avec un lien de téléchargement ;
-   - il ajoute l'adresse au libellé « Guide skills & prompts » des contacts de
-     `bonjour@ligerianlabs.fr` (API People de Google).
+2. Le serveur **enregistre d'abord l'adresse** : il l'ajoute au libellé « Guide skills & prompts »
+   des contacts de `bonjour@ligerianlabs.fr` (API People de Google). Si Google ne la prend pas,
+   il l'envoie par e-mail à `bonjour@ligerianlabs.fr`. Si aucun des deux ne marche, la demande
+   est refusée : pas d'adresse enregistrée, pas de guide.
+3. Le serveur répond avec un lien de téléchargement signé, valable 30 jours. La page le suit
+   aussitôt : le téléchargement démarre sans passer par la boîte mail.
+4. En arrière-plan, une copie part par e-mail depuis `bonjour@ligerianlabs.fr` (Resend), avec le
+   même lien. Un échec de cet e-mail ne retire rien au visiteur, qui a déjà le fichier.
 
-   La réponse au visiteur dépend seulement de l'e-mail. L'ajout du contact continue en
-   arrière-plan : Google demande que les écritures d'un même compte se suivent une à une.
-3. Le lien de l'e-mail pointe vers `GET /api/freemium/guide-download?t=…`. Il est signé et
-   valable 30 jours. Le serveur lit le PDF dans le dépôt privé `Ligerian-labs/ai-learning-content`
-   (`freemium/six-skills-cinq-phrases.pdf`) et le garde une heure sur disque.
+Le lien pointe vers `GET /api/freemium/guide-download?t=…`. Le serveur lit le PDF dans le dépôt
+privé `Ligerian-labs/ai-learning-content` (`freemium/six-skills-cinq-phrases.pdf`) et le garde
+une heure sur disque.
 
 Le PDF n'est jamais dans ce dépôt : il est public, et un fichier sous `public/` se
 téléchargerait sans donner d'adresse. Un test vérifie qu'aucun PDF ne se trouve dans `dist/client`.
@@ -32,8 +34,7 @@ téléchargerait sans donner d'adresse. Un test vérifie qu'aucun PDF ne se trou
 | `GOOGLE_CONTACTS_USER` | Le compte Workspace dont on écrit les contacts : `bonjour@ligerianlabs.fr`. |
 
 Sans `RESEND_API_KEY` ou sans `GUIDE_LINK_SECRET`, le serveur répond 503 et n'enregistre rien.
-Il répond aussi 503 tant qu'il ne peut pas lire le PDF : aucun e-mail ne part avec un lien qui ne
-marcherait pas. `GITHUB_CONTENT_TOKEN` doit donc pouvoir lire `Ligerian-labs/ai-learning-content`
+Il répond aussi 503 tant qu'il ne peut pas lire le PDF : aucun lien ne part s'il ne marcherait pas. `GITHUB_CONTENT_TOKEN` doit donc pouvoir lire `Ligerian-labs/ai-learning-content`
 (jeton à accès fin, dépôt sélectionné, « Contents : lecture seule »).
 
 ## Google Contacts
@@ -57,24 +58,22 @@ une adresse nouvelle peuvent créer deux contacts, que Google Contacts propose d
 
 | Panne | Ce que voit le visiteur | Ce qui est gardé |
 | --- | --- | --- |
-| Google refuse ou ne répond pas | Rien : il reçoit le guide | Un e-mail part à `bonjour@ligerianlabs.fr` avec l'adresse à ajouter à la main. Si cet e-mail échoue aussi, l'adresse est dans les logs (`[GUIDE] owner alert failed`). |
-| Resend refuse ou ne répond pas | « L'e-mail n'a pas pu être envoyé » | Le contact est quand même ajouté si Google a répondu. |
-| Resend et Google refusent tous les deux | « L'e-mail n'a pas pu être envoyé » | L'alerte au propriétaire a peu de chances de partir : l'adresse est dans les logs. |
-| GitHub ne répond pas au téléchargement | Retour sur la page, avec un message | La copie sur disque sert tant qu'elle existe. Le serveur attend une minute avant de redemander à GitHub. |
+| Google refuse, ou met plus de 12 secondes | Rien : le téléchargement démarre | Un e-mail part d'abord à `bonjour@ligerianlabs.fr` avec l'adresse à ajouter à la main. |
+| Google et l'e-mail au propriétaire échouent | « Votre demande n'a pas pu être enregistrée » | Rien, et le guide n'est pas donné. Les logs disent `[GUIDE] request refused`. |
+| Resend refuse la copie par e-mail | Rien : il a déjà le fichier | Le contact est enregistré. Les logs disent `[GUIDE] email copy failed`. |
+| GitHub ne répond pas | « Le guide est momentanément indisponible » | Rien n'est enregistré. La copie sur disque sert tant qu'elle existe, et le serveur attend une minute avant de redemander à GitHub. |
 
-Le serveur ne garde aucun fichier par demande. Google Contacts est le seul registre.
+Le serveur ne garde aucun fichier par demande. Google Contacts est le registre.
 
-## Limites d'envoi
+## Limites
 
-Ce point d'entrée envoie un e-mail à une adresse saisie par un inconnu. Pour qu'il ne serve
-pas à inonder la boîte de quelqu'un d'autre :
-
-- 3 envois par adresse et par 24 heures. Une variante `nom+autre@` compte pour la même adresse, et un envoi raté ne compte pas.
-- 10 demandes par visiteur et par heure. Le visiteur est l'adresse vue par notre proxy, la dernière de `X-Forwarded-For`.
-- 300 envois par 24 heures pour tout le site. Au-delà, le serveur répond 503 et l'écrit dans les logs.
+- 10 demandes par visiteur et par heure. Le visiteur est l'adresse vue par notre proxy, la dernière de `X-Forwarded-For`. Au-delà, la demande est refusée avant tout enregistrement.
+- 3 copies par e-mail par adresse et par 24 heures. Une variante `nom+autre@` compte pour la même adresse, et un envoi raté ne compte pas. Au-delà, le visiteur télécharge quand même le guide ; seul l'e-mail ne part pas. Cette limite évite que le formulaire serve à inonder la boîte de quelqu'un d'autre.
+- 300 copies par e-mail par 24 heures pour tout le site.
 
 Les compteurs sont en mémoire et repartent de zéro à chaque redémarrage. Un champ piège écarte
-les robots les plus simples.
+les robots les plus simples. Une adresse inventée donne accès au guide : la page ne vérifie pas
+que la boîte existe, c'est le prix du téléchargement immédiat.
 
 ## Désinscription
 

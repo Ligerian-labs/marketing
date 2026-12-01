@@ -87,7 +87,7 @@ vivent dans `src/data/offers.ts`.
 | `/blog`, `/blog/<slug>` | Notes d'ingénierie |
 | `/ia-angers`, `/ia-angers-pme` | Pages locales (fil d'Ariane + FAQ, JSON-LD) |
 | `/kit-presse` | Logos, couleurs, typographie, textes et bios prêts à publier |
-| `/freemium/guide-skills-prompt` | Guide gratuit envoyé par e-mail contre une adresse ([fonctionnement](docs/guide-gratuit.md)) |
+| `/freemium/guide-skills-prompt` | Guide gratuit à télécharger contre une adresse e-mail ([fonctionnement](docs/guide-gratuit.md)) |
 | `/mentions-legales` | Informations légales |
 | `/formations`, `/dashboard`, `/auth/*` | Espace client |
 
