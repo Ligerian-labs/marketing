@@ -18,6 +18,11 @@ export function publicRedirect(url, method, publicPaths) {
   return null;
 }
 
+/** The one route a mail program posts to from its own servers. Keep in step with `UNSUBSCRIBE.requestPath`. */
+export function isOneClickUnsubscribe(url, method) {
+  return method === "POST" && /^\/api\/freemium\/unsubscribe\/?$/.test(url.pathname);
+}
+
 /** Page schema shares the public URL convention, including fragment IDs. */
 export function canonicalSchema(value) {
   if (Array.isArray(value)) return value.map(canonicalSchema);

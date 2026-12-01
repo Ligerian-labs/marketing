@@ -1,0 +1,145 @@
+---
+export const prerender = true;
+import Base from "../layouts/Base.astro";
+import { UNSUBSCRIBE } from "../lib/unsubscribe.ts";
+
+const CONTACT_EMAIL = "bonjour@ligerianlabs.fr";
+---
+
+<Base
+  title="Désinscription | Ligerian Labs"
+  description="Ne plus recevoir les e-mails de Ligerian Labs."
+  robots="noindex, nofollow"
+>
+  <section class="ll-sec">
+    <div class="ll-wrap ll-hero">
+      <div class="ll-hero__main" style="gap:20px">
+        <div class="ll-mono" style="font-size:12px;letter-spacing:.16em">E-mails de Ligerian Labs</div>
+        <h1 class="ll-h1">Désinscription</h1>
+
+        <div id="unsub-done" class="ll-alert ll-alert--ok" role="status" tabindex="-1" hidden>
+          <div class="ll-mono" style="color:inherit">Désinscription enregistrée</div>
+          <p>C'est fait. Vous ne recevrez plus nos e-mails.</p>
+        </div>
+
+        <div id="unsub-error" class="ll-alert ll-alert--err" role="alert" tabindex="-1" hidden>
+          <div class="ll-mono" style="color:inherit">Ça n'a pas marché</div>
+          <p id="unsub-error-body"></p>
+        </div>
+
+        <!-- Shown by the script when the link carries a token. -->
+        <div id="unsub-ask" class="unsub-block" hidden>
+          <p class="ll-lede" style="max-width:46ch">
+            Un clic sur ce bouton, et vous ne recevrez plus les e-mails de Ligerian Labs.
+          </p>
+          <div>
+            <button type="button" class="ll-btn ll-btn--lg" id="unsub-button">Me désinscrire</button>
+          </div>
+        </div>
+
+        <!-- The way out without a token, without JavaScript, or after a failure. -->
+        <div id="unsub-mail" class="unsub-block">
+          <p class="ll-lede" id="unsub-mail-intro" style="max-width:46ch">
+            Pour ne plus recevoir nos e-mails, suivez le lien de désinscription en bas de l'un
+            d'eux. Vous pouvez aussi nous écrire&nbsp;: nous retirons votre adresse à la main.
+          </p>
+          <div>
+            <a class="ll-btn ll-btn--lg ll-btn--ghost" id="unsub-mailto" href={UNSUBSCRIBE.mailto}>Écrire à {CONTACT_EMAIL}</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="ll-hero__aside ll-hero__aside--panel" style="justify-content:flex-start">
+        <div class="ll-mono">Ce que devient votre adresse</div>
+        <p class="unsub-note">
+          Elle reste dans nos contacts, marquée comme désinscrite&nbsp;: c'est ce qui écarte votre
+          adresse de tous les envois suivants.
+        </p>
+        <p class="unsub-note">
+          Pour la faire supprimer, écrivez à
+          <a href={`mailto:${CONTACT_EMAIL}`} style="color:inherit;text-decoration:underline;font-weight:700">{CONTACT_EMAIL}</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .ll-alert[hidden],
+  .unsub-block[hidden] {
+    display: none;
+  }
+  .unsub-block {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .unsub-note {
+    margin: 0;
+    font-size: 15.5px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+  }
+</style>
+
+<script>
+  import { requestUnsubscribe, TOKEN_SHAPE } from "../lib/unsubscribe.ts";
+
+  const ask = document.getElementById("unsub-ask");
+  const button = document.getElementById("unsub-button") as HTMLButtonElement | null;
+  const mail = document.getElementById("unsub-mail");
+  const mailIntro = document.getElementById("unsub-mail-intro");
+  const done = document.getElementById("unsub-done");
+  const error = document.getElementById("unsub-error");
+  const errorBody = document.getElementById("unsub-error-body");
+  const token = new URLSearchParams(location.search).get("t");
+  let sending = false;
+
+  const INVALID = "Ce lien de désinscription n'est pas valide. Écrivez-nous : nous retirons votre adresse à la main.";
+  const FAILED = "Votre désinscription n'a pas pu être enregistrée. Réessayez dans un instant, ou écrivez-nous : nous retirons votre adresse à la main.";
+
+  function fail(message: string, retry: boolean) {
+    if (ask) ask.hidden = !retry;
+    // The message says what to do: only the button to write to us stays under it.
+    if (mailIntro) mailIntro.hidden = true;
+    if (mail) mail.hidden = false;
+    if (error && errorBody) {
+      errorBody.textContent = message;
+      error.hidden = false;
+      error.focus();
+    }
+  }
+
+  if (token && !TOKEN_SHAPE.test(token)) {
+    fail(INVALID, false);
+  } else if (token && ask && mail) {
+    mail.hidden = true;
+    ask.hidden = false;
+  }
+
+  button?.addEventListener("click", async () => {
+    if (sending) return;
+    sending = true;
+    if (error) error.hidden = true;
+    button.disabled = true;
+    button.textContent = "Un instant…";
+
+    const outcome = await requestUnsubscribe(token, { fetch: window.fetch.bind(window) });
+
+    sending = false;
+    button.disabled = false;
+    button.textContent = "Me désinscrire";
+    if (outcome === "done") {
+      if (ask) ask.hidden = true;
+      if (mail) mail.hidden = true;
+      if (done) {
+        done.hidden = false;
+        done.focus();
+      }
+    } else if (outcome === "invalid") {
+      fail(INVALID, false);
+    } else {
+      fail(FAILED, true);
+    }
+  });
+</script>
