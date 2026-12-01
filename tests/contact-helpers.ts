@@ -11,6 +11,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ENTRY = resolve(fileURLToPath(new URL("../dist/server/entry.mjs", import.meta.url)));
+/** What production runs (`npm start`): the same server behind the redirects and the one-click unsubscribe pass. */
+export const PRODUCTION_ENTRY = resolve(fileURLToPath(new URL("../scripts/server/entry.mjs", import.meta.url)));
 
 export interface TestServer {
   base: string;
@@ -34,7 +36,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-export async function startServer(): Promise<TestServer> {
+export async function startServer(options: { entry?: string; env?: Record<string, string> } = {}): Promise<TestServer> {
   assert.ok(existsSync(ENTRY), "dist/server/entry.mjs is missing: run `npm run build` first");
   const workDir = await mkdtemp(join(tmpdir(), "contact-http-"));
   const leadsDir = join(workDir, "leads");
@@ -42,9 +44,10 @@ export async function startServer(): Promise<TestServer> {
   const base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, HOST: "127.0.0.1", PORT: String(port), CONTACT_LEADS_DIR: leadsDir };
   // No mail, no Google and no signed links: a developer's own variables must not leak into a test run.
-  for (const key of ["RESEND_API_KEY", "GUIDE_LINK_SECRET", "GOOGLE_SERVICE_ACCOUNT_KEY", "GOOGLE_CONTACTS_USER"]) delete env[key];
+  for (const key of ["RESEND_API_KEY", "GUIDE_LINK_SECRET", "GOOGLE_SERVICE_ACCOUNT_KEY", "GOOGLE_CONTACTS_USER", "UNSUBSCRIBE_PUBLIC_KEY"]) delete env[key];
+  Object.assign(env, options.env);
   let serverLog = "";
-  const server: ChildProcess = spawn(process.execPath, [ENTRY], { cwd: workDir, env, stdio: ["ignore", "pipe", "pipe"] });
+  const server: ChildProcess = spawn(process.execPath, [options.entry ?? ENTRY], { cwd: workDir, env, stdio: ["ignore", "pipe", "pipe"] });
   server.stdout?.on("data", (d) => (serverLog += d));
   server.stderr?.on("data", (d) => (serverLog += d));
 

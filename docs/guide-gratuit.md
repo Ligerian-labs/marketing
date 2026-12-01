@@ -32,6 +32,7 @@ téléchargerait sans donner d'adresse. Un test vérifie qu'aucun PDF ne se trou
 | `GUIDE_LINK_SECRET` | Signe les liens de téléchargement. Une longue chaîne aléatoire. La changer invalide tous les liens déjà envoyés. |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | Clé JSON du compte de service Google, telle quelle ou en base64. |
 | `GOOGLE_CONTACTS_USER` | Le compte Workspace dont on écrit les contacts : `bonjour@ligerianlabs.fr`. |
+| `UNSUBSCRIBE_PUBLIC_KEY` | Facultative. Remplace la clé publique qui vérifie les liens de désinscription. Voir « Désinscription ». |
 
 Sans `RESEND_API_KEY` ou sans `GUIDE_LINK_SECRET`, le serveur répond 503 et n'enregistre rien.
 Il répond aussi 503 tant qu'il ne peut pas lire le PDF : aucun lien ne part s'il ne marcherait pas. `GITHUB_CONTENT_TOKEN` doit donc pouvoir lire `Ligerian-labs/ai-learning-content`
@@ -77,8 +78,89 @@ que la boîte existe, c'est le prix du téléchargement immédiat.
 
 ## Désinscription
 
-L'e-mail dit de répondre « stop », et porte un en-tête `List-Unsubscribe` vers
-`bonjour@ligerianlabs.fr`. Le retrait est manuel : enlever le libellé du contact.
+Les e-mails partent de deux endroits, et chacun a sa sortie.
+
+**La copie du guide, envoyée par le site.** L'e-mail dit de répondre « stop », et porte un
+en-tête `List-Unsubscribe` vers `bonjour@ligerianlabs.fr`. Le retrait est manuel : ajouter le
+contact au libellé « Désinscrits ». Le libellé « Guide skills & prompts » reste, il dit qui a
+demandé le guide.
+
+**Les envois suivants, faits par l'application d'envoi sur le Mac du propriétaire.** Chaque
+e-mail porte un lien de désinscription propre à son lecteur, traité par le site sans
+intervention.
+
+### Le lien
+
+`https://ligerianlabs.fr/api/freemium/unsubscribe?t=<jeton>`
+
+| Appel | Effet |
+| --- | --- |
+| `POST` | Désinscrit l'adresse du jeton. C'est l'appel que font les messageries depuis leur propre bouton « Se désabonner » (RFC 8058) : un formulaire `List-Unsubscribe=One-Click`, sans cookie ni autre preuve que le jeton. Le jeton peut aussi venir dans le champ `t` d'un corps de formulaire ou JSON. |
+| `GET` | Ne désinscrit jamais : les antivirus des messageries suivent tous les liens d'un e-mail. Redirige (303) vers `/desinscription/?t=<jeton>`. |
+
+La page `/desinscription/` lit le jeton, montre le bouton « Me désinscrire » et fait le `POST`
+au clic. Sans jeton, sans JavaScript ou après un échec, elle propose d'écrire à
+`bonjour@ligerianlabs.fr`. Elle est en `noindex`, hors du plan du site et du pied de page.
+
+Réponses du `POST` : 200 `{ "ok": true }` quand la demande est enregistrée, que l'adresse ait
+été connue ou non ; 400 pour un jeton invalide ; 429 au-delà de la limite ; 503 quand rien n'a
+pu être enregistré.
+
+### Le jeton
+
+`<contenu>.<signature>`, les deux en base64url sans remplissage. Le contenu est le JSON
+`{"e":"<adresse en minuscules>","v":1}`. La signature Ed25519 porte sur le texte base64url du
+contenu. Un jeton n'expire pas.
+
+La clé privée ne quitte pas le Mac qui envoie. Le site n'a que la clé publique, écrite dans
+`src/lib/unsubscribe-token.ts` : il vérifie un lien, il ne peut pas en fabriquer, et il n'a
+aucun secret de plus à garder. La variable `UNSUBSCRIBE_PUBLIC_KEY` (PEM, tel quel ou en base64)
+remplace cette clé ; elle sert aux tests et n'est pas réglée en production. Changer de paire de
+clés invalide tous les liens déjà envoyés.
+
+### Le libellé « Désinscrits »
+
+Le site range l'adresse sous le libellé « Désinscrits » des contacts de
+`bonjour@ligerianlabs.fr`, et le crée s'il manque. L'application d'envoi écarte de chaque envoi
+tous les membres de ce libellé.
+
+- Une adresse déjà présente dans les contacts reçoit seulement le libellé. Elle garde
+  « Guide skills & prompts ». Si plusieurs fiches portent la même adresse, toutes le reçoivent.
+- Une adresse inconnue devient un contact sous ce libellé, avec une note qui donne la date de
+  la demande : l'exclusion tient même si l'adresse revient plus tard dans la liste.
+- La recherche de Google a du retard sur les écritures. Une adresse enregistrée quelques
+  instants plus tôt peut ne pas être retrouvée : une seconde fiche est alors créée sous
+  « Désinscrits ». L'application d'envoi doit donc écarter par adresse e-mail, pas par fiche.
+
+Une personne désinscrite qui redemande le guide reçoit le guide et sa copie par e-mail, mais
+reste sous « Désinscrits » : le formulaire n'enlève aucun libellé. Elle ne reçoit plus les
+envois tant que le propriétaire n'a pas retiré ce libellé à la main.
+
+### Quand Google ne répond pas
+
+| Panne | Ce que voit le lecteur | Ce qui est gardé |
+| --- | --- | --- |
+| Google refuse, ou met plus de 12 secondes | « C'est fait. Vous ne recevrez plus nos e-mails. » | Un e-mail part à `bonjour@ligerianlabs.fr` avec l'adresse à ajouter au libellé à la main. Tant qu'elle n'y est pas, elle reçoit encore les envois. |
+| Google et l'e-mail au propriétaire échouent | « Votre désinscription n'a pas pu être enregistrée », et un lien pour écrire à `bonjour@ligerianlabs.fr` | Rien. Le serveur répond 503 et les logs disent `[UNSUBSCRIBE] request refused`. |
+
+Les logs `[UNSUBSCRIBE]` ne contiennent ni l'adresse ni le jeton.
+
+### Limite
+
+5 demandes par adresse et par heure, comptées en mémoire. Il n'y a pas de limite par visiteur :
+une messagerie appelle depuis ses propres serveurs pour tous ses utilisateurs, et une limite par
+visiteur bloquerait leurs désinscriptions. Un jeton ne vaut que pour son adresse, la limite par
+adresse suffit à empêcher qu'un lien rejoué occupe Google Contacts.
+
+### Le formulaire des messageries et Astro
+
+Astro refuse (403) tout formulaire posté depuis un autre site, avant que la route ne soit
+appelée, et ce contrôle ne se lève pas pour une seule route. Or une messagerie poste justement
+un formulaire, sans en-tête `Origin`. L'entrée de production (`scripts/server/entry.mjs`,
+lancée par `npm start`) laisse donc passer ce formulaire pour `POST /api/freemium/unsubscribe`
+seulement : la route ne se fie à aucun cookie, seulement au jeton signé. Toutes les autres
+routes gardent le contrôle. Sous `astro dev`, le bouton de la page marche (il envoie du JSON),
+mais un formulaire posté à la main reçoit 403.
 
 ## Changer le guide
 
@@ -88,6 +170,6 @@ dans l'heure. Pour un autre nom de fichier, modifier `GUIDE` dans `src/lib/guide
 ## Tests
 
 ```sh
-node --test tests/guide.test.ts        # sans réseau ni serveur
-npm run build && node --test tests/guide-http.test.ts
+node --test tests/guide.test.ts tests/unsubscribe.test.ts        # sans réseau ni serveur
+npm run build && node --test tests/guide-http.test.ts tests/unsubscribe-http.test.ts
 ```

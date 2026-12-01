@@ -162,8 +162,8 @@ async function createGroup(env: ContactsEnv, label: string): Promise<string> {
   }
 }
 
-/** An existing contact with exactly this address, if the search index knows it. */
-async function findByEmail(env: ContactsEnv, email: string): Promise<Person | null> {
+/** The existing contacts with exactly this address, as far as the search index knows them. */
+async function findByEmail(env: ContactsEnv, email: string): Promise<Person[]> {
   // Google asks for a search with an empty query first, to refresh the index it
   // searches, then a short wait before the real search.
   await call(env, "GET", `people:searchContacts?${new URLSearchParams({ query: "", readMask: "emailAddresses" })}`).catch(() => {});
@@ -171,19 +171,28 @@ async function findByEmail(env: ContactsEnv, email: string): Promise<Person | nu
   const query = new URLSearchParams({ query: email, readMask: "emailAddresses,memberships", pageSize: "10" });
   const found = await call<{ results?: { person?: Person }[] }>(env, "GET", `people:searchContacts?${query}`);
   const wanted = email.toLowerCase();
-  for (const result of found.results ?? []) {
-    if (result.person?.emailAddresses?.some((address) => address.value?.toLowerCase() === wanted)) return result.person;
-  }
-  return null;
+  return (found.results ?? []).flatMap(({ person }) => (person?.emailAddresses?.some((address) => address.value?.toLowerCase() === wanted) ? [person] : []));
+}
+
+export interface ContactToSave {
+  email: string;
+  label: string;
+  note: string;
+  /**
+   * Label every contact that has this address, not only the first one found.
+   * For a label that must hold for the address itself, whatever duplicates exist.
+   */
+  everyMatch?: boolean;
 }
 
 /**
- * Put `email` under `label`. A known address only gains the label; an unknown
- * one becomes a new contact carrying `note`. Google's search index lags behind
- * writes, so two requests for a new address within moments of each other can
- * create two contacts: Google Contacts offers to merge them.
+ * Put `email` under `label`. A known address only gains the label, and keeps
+ * the labels it has; an unknown one becomes a new contact carrying `note`.
+ * Google's search index lags behind writes, so two requests for a new address
+ * within moments of each other can create two contacts: Google Contacts offers
+ * to merge them.
  */
-export function saveContact(contact: { email: string; label: string; note: string }, env: ContactsEnv): Promise<SaveOutcome> {
+export function saveContact(contact: ContactToSave, env: ContactsEnv): Promise<SaveOutcome> {
   // Google wants the writes of one user sent one after the other.
   const run = queue.then(() => save(contact, env));
   queue = run.catch(() => {});
@@ -192,13 +201,14 @@ export function saveContact(contact: { email: string; label: string; note: strin
 
 let queue: Promise<unknown> = Promise.resolve();
 
-async function save(contact: { email: string; label: string; note: string }, env: ContactsEnv): Promise<SaveOutcome> {
+async function save(contact: ContactToSave, env: ContactsEnv): Promise<SaveOutcome> {
   const group = await labelGroup(env, contact.label);
-  const known = await findByEmail(env, contact.email);
-  if (known) {
-    const member = known.memberships?.some((m) => m.contactGroupMembership?.contactGroupResourceName === group);
-    if (member) return "present";
-    await call(env, "POST", `${group}/members:modify`, { resourceNamesToAdd: [known.resourceName] });
+  const found = await findByEmail(env, contact.email);
+  const known = contact.everyMatch ? found : found.slice(0, 1);
+  if (known.length > 0) {
+    const unlabelled = known.filter((person) => !person.memberships?.some((m) => m.contactGroupMembership?.contactGroupResourceName === group));
+    if (unlabelled.length === 0) return "present";
+    await call(env, "POST", `${group}/members:modify`, { resourceNamesToAdd: unlabelled.map((person) => person.resourceName) });
     return "labelled";
   }
   await call(env, "POST", "people:createContact", {

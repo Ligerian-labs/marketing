@@ -53,11 +53,11 @@ export const OWNER = "bonjour@ligerianlabs.fr";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
-function reply(status: number, body: Record<string, unknown>): Response {
+export function reply(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
 
-function fail(status: number, error: string, message: string, fields?: Record<string, string>): Response {
+export function fail(status: number, error: string, message: string, fields?: Record<string, string>): Response {
   return reply(status, { ok: false, error, message, ...(fields ? { fields } : {}) });
 }
 
@@ -137,7 +137,7 @@ export function buildOwnerAlert(email: string, reason: string, when: Date): Mail
   };
 }
 
-function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+export function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
@@ -145,7 +145,7 @@ function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
-const reasonOf = (err: unknown) => (err instanceof Error ? err.message : "unknown");
+export const reasonOf = (err: unknown) => (err instanceof Error ? err.message : "unknown");
 
 export async function handleGuideRequest(request: Request, deps: GuideDeps): Promise<Response> {
   const log = deps.log ?? console;
