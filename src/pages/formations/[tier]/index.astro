@@ -59,7 +59,7 @@ if (chapters.length === 0) {
   description={formation.description}
   robots="noindex, nofollow"
 >
-  <header class="ll-sec">
+  <header class="ll-sec ll-hero-section">
     <div class="ll-wrap">
       <nav class="ll-crumbs" aria-label="Fil d'Ariane">
         <a href="/formations/">Formations</a><span>/</span><span>{formation.name}</span>
@@ -84,12 +84,12 @@ if (chapters.length === 0) {
           {chapters.map((chapter, index) => (
             <a href={`/formations/${tier}/${chapter.slug}/`} class="ll-listrow">
               <div style="display:grid;grid-template-columns:34px 1fr;gap:14px;align-items:baseline">
-                <span style="font-family:var(--font-mono);font-size:12px;color:var(--cobalt)">
+                <span style="font-family:var(--font-mono);font-size:12px;color:var(--lime)">
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <span class="ll-listrow__name">{chapter.title}</span>
               </div>
-              <span class="ll-mono ll-mono--sm" style="color:var(--cobalt)">Lire →</span>
+              <span class="ll-mono ll-mono--sm" style="color:var(--lime)">Lire →</span>
             </a>
           ))}
         </div>

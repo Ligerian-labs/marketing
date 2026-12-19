@@ -190,12 +190,8 @@ if (!Astro.isPrerendered) {
     <link rel="icon" href="/brand/logo/favicon-32.png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/brand/logo/favicon-180.png" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700;800&family=Archivo:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/martian-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
 
     {!robots.includes("noindex") && !user && (
       <script is:inline set:html={analyticsSource} />

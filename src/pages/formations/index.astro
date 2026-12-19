@@ -97,7 +97,7 @@ const setup = Astro.url.searchParams.get("setup");
     </div>
   )}
 
-  <header class="ll-sec">
+  <header class="ll-sec ll-hero-section">
     <div class="ll-wrap ll-hero">
       <div class="ll-hero__main">
         <div class="ll-mono" style="font-size:12px;letter-spacing:.16em">Formations</div>
@@ -135,7 +135,7 @@ const setup = Astro.url.searchParams.get("setup");
 
               <div
                 class="ll-bullets"
-                style="margin-top:22px;padding-top:18px;border-top:1px solid var(--rule-hair);font-size:14.5px"
+                style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line);font-size:14.5px"
               >
                 {formation.features.map((feature) => (
                   <div class:list={["ll-bullet", formation.popular && "ll-bullet--cream"]}>
@@ -148,7 +148,7 @@ const setup = Astro.url.searchParams.get("setup");
                 {purchased ? (
                   <a
                     href={`/formations/${formation.tier_dir}/`}
-                    class:list={["ll-btn", "ll-btn--block", formation.popular && "ll-btn--cream"]}
+                    class:list={["ll-btn", "ll-btn--block", formation.popular && "ll-btn--primary"]}
                   >
                     Accéder au contenu →
                   </a>
@@ -160,7 +160,7 @@ const setup = Astro.url.searchParams.get("setup");
                       class:list={[
                         "ll-btn",
                         "ll-btn--block",
-                        formation.popular ? "ll-btn--cream" : "ll-btn--ghost",
+                        formation.popular ? "ll-btn--primary" : "ll-btn--ghost",
                       ]}
                     >
                       Acheter

@@ -38,7 +38,7 @@ const contactSchema = {
   ogImage="og-contact"
   structuredData={contactSchema}
 >
-  <header class="ll-sec">
+  <header class="ll-sec ll-hero-section">
     <div class="ll-wrap ll-hero">
       <div class="ll-hero__main" style="gap:20px">
         <div class="ll-mono" style="font-size:12px;letter-spacing:.16em">Contact</div>
@@ -149,7 +149,7 @@ const contactSchema = {
             <div class="ll-field">
               <label class="ll-check contact-option">
                 <input type="checkbox" name="consent" required aria-describedby="error-consent" />
-                <span style="font-size:14px;color:var(--ink-soft)">
+                <span style="font-size:14px;color:var(--soft)">
                   J'accepte que ces informations soient utilisées pour répondre à ma demande. Elles
                   ne sont ni revendues ni utilisées à d'autres fins.
                   <a href="/mentions-legales/">Mentions légales</a>. <span aria-hidden="true">*</span><span class="contact-sr"> (obligatoire)</span>
@@ -179,7 +179,7 @@ const contactSchema = {
               {next.map((step, i) => (
                 <li style="display:grid;grid-template-columns:26px 1fr;gap:12px">
                   <span
-                    style="font-family:var(--font-mono);font-size:11px;color:var(--cobalt);padding-top:3px"
+                    style="font-family:var(--font-mono);font-size:11px;color:var(--lime);padding-top:3px"
                     aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
                   <span style="font-size:15px;line-height:1.5">{step}</span>
                 </li>
@@ -188,18 +188,18 @@ const contactSchema = {
           </div>
           <div class="ll-contact__aside">
             <div class="ll-mono ll-mono--invert">Pas encore prêt&nbsp;?</div>
-            <p style="margin:0;font-size:15.5px;line-height:1.55;color:var(--ink-invert)">
+            <p style="margin:0;font-size:15.5px;line-height:1.55;color:var(--soft)">
               Regardez d'abord les quatre offres et notre approche. Vous saurez plus vite ce dont
               vous avez besoin — et votre message sera meilleur.
             </p>
             <div class="ll-stack" style="gap:9px;margin-top:4px">
-              <a href="/offres/" style="font-size:15px;font-weight:700;color:var(--cream)">Les quatre offres →</a>
-              <a href="/approche/" style="font-size:15px;font-weight:700;color:var(--cream)">Notre approche →</a>
+              <a href="/offres/" style="font-size:15px;font-weight:700;color:var(--text)">Les quatre offres →</a>
+              <a href="/approche/" style="font-size:15px;font-weight:700;color:var(--text)">Notre approche →</a>
               <a
                 href="https://github.com/Ligerian-labs"
                 rel="noopener"
                 target="_blank"
-                style="font-size:15px;font-weight:700;color:var(--cream)">Le code, en public →</a
+                style="font-size:15px;font-weight:700;color:var(--text)">Le code, en public →</a
               >
             </div>
           </div>
@@ -219,7 +219,7 @@ const contactSchema = {
   .contact-hint {
     margin: 0;
     font-size: 14px;
-    color: var(--ink-soft);
+    color: var(--soft);
   }
   .contact-opt {
     text-transform: none;
