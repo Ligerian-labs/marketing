@@ -1,25 +1,24 @@
 @import "tailwindcss";
-@import "./cobalt.css";
+@import "./memoire.css";
 
 @theme {
-  /* Cobalt Bold Blocks — one chromatic accent, no gradients, no radii. */
-  --color-primary: #ece8df;
-  --color-primary-alt: #ded9cd;
-  --color-primary-muted: #ded9cd;
-  --color-surface: #ded9cd;
-  --color-accent: #1e2be6;
-  --color-accent-light: #0e0e0e;
-  --color-muted: #3a3a3a;
-  --color-text: #0e0e0e;
-  --color-text-secondary: #333333;
-  --color-cobalt: #1e2be6;
-  --color-cream: #ece8df;
-  --color-ink: #0e0e0e;
-  --color-panel: #ded9cd;
-  --font-sans: "Archivo", system-ui, sans-serif;
-  --font-display: "Unbounded", "Arial Black", sans-serif;
-  --font-mono: "Space Mono", ui-monospace, monospace;
-  --radius-none: 0;
+  /* Obsidian & Lime — memoire.network visual language. */
+  --color-primary: #060806;
+  --color-primary-alt: #0b0e0c;
+  --color-primary-muted: #101310;
+  --color-surface: #0b0e0c;
+  --color-accent: #c2ff49;
+  --color-accent-light: #d4ff7b;
+  --color-muted: #989f99;
+  --color-text: #f7f8f6;
+  --color-text-secondary: #b7bbb7;
+  --color-lime: #c2ff49;
+  --color-ice: #81dcff;
+  --color-ink: #060806;
+  --color-panel: #101310;
+  --font-sans: "Geist", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Geist", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Martian Mono", ui-monospace, monospace;
 }
 
 @layer base {
@@ -28,34 +27,36 @@
   }
 }
 
-/* Space Mono label used by the app screens. */
+/* Martian Mono label used by the app screens. */
 .section-label {
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.16em;
+  font-size: 11px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--meta);
+  color: var(--mute);
 }
 
 /* Form controls on the app screens (auth, dashboard, formations). */
 .form-input {
-  border: 2px solid var(--ink);
-  background: var(--cream);
-  padding: 13px 14px;
+  border: 1px solid #ffffff36;
+  background: var(--raised);
+  color: var(--text);
+  padding: 13px 15px;
   font-size: 16px;
   width: 100%;
-  border-radius: 0;
-  color: var(--ink);
+  border-radius: 12px;
+  transition: border-color 0.22s, box-shadow 0.22s;
 }
 
 .form-input:focus {
-  border-color: var(--cobalt);
+  border-color: var(--lime);
   outline: none;
+  box-shadow: 0 0 0 3px #c2ff4922;
 }
 
 select.form-input {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230E0E0E' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23989f99' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
   padding-right: 42px;
@@ -67,6 +68,6 @@ select.form-input {
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--meta);
+  color: var(--mute);
   margin-bottom: 8px;
 }

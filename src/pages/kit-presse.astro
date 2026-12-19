@@ -30,42 +30,46 @@ const ogPacks = [
 
 const colours = [
   {
-    name: "Cobalt · accent",
-    hex: "#1E2BE6",
-    lines: ["RGB 30 43 230", "CMJN 87 81 0 0", "PANTONE 2728 C"],
-    cell: "cobalt",
+    name: "Lime · accent",
+    hex: "#C2FF49",
+    lines: ["RGB 194 255 73", "Boutons, liens, repères", "Jamais en aplat de fond"],
+    bg: "#c2ff49",
+    fg: "#0c1403",
   },
   {
-    name: "Crème · fond",
-    hex: "#ECE8DF",
-    lines: ["RGB 236 232 223", "CMJN 6 6 11 0", "Le papier"],
-    cell: "cream",
+    name: "Obsidian · fond",
+    hex: "#060806",
+    lines: ["RGB 6 8 6", "Le canvas du site", "Presque noir, jamais pur"],
+    bg: "#060806",
+    fg: "#f7f8f6",
   },
   {
-    name: "Ink · texte",
-    hex: "#0E0E0E",
-    lines: ["RGB 14 14 14", "CMJN 0 0 0 100", "Pas un noir pur"],
-    cell: "ink",
+    name: "Blanc cassé · texte",
+    hex: "#F7F8F6",
+    lines: ["RGB 247 248 246", "Titres et texte principal", "Contraste élevé sur obsidian"],
+    bg: "#f7f8f6",
+    fg: "#060806",
   },
   {
-    name: "Panel · encart",
-    hex: "#DED9CD",
-    lines: ["RGB 222 217 205", "CMJN 12 11 18 0", "Aparté, note"],
-    cell: "panel",
+    name: "Glace · highlight",
+    hex: "#81DCFF",
+    lines: ["RGB 129 220 255", "Accent secondaire", "Détails et métadonnées"],
+    bg: "#81dcff",
+    fg: "#06222e",
   },
 ];
 
 const dos = [
   "Laisser autour du logo une zone libre égale à la hauteur d'un « L ».",
   "Utiliser la version horizontale sous 200 px de large.",
-  "Poser le logo sur crème, cobalt ou ink — jamais sur une photo chargée.",
+  "Poser le logo sur obsidian, sur carte élevée ou sur lime — jamais sur une photo chargée.",
   "Écrire « Ligerian Labs » en deux mots, capitale initiale.",
 ];
 
 const donts = [
-  "Recolorer « Labs » dans une autre teinte que le cobalt.",
-  "Étirer, incliner, arrondir ou ajouter une ombre.",
-  "Recomposer le nom dans une autre fonte qu'Unbounded 800.",
+  "Recolorer « Labs » dans une autre teinte que le lime.",
+  "Étirer, incliner, arrondir ou ajouter une ombre au logotype.",
+  "Recomposer le nom dans une autre fonte que Geist.",
   "Ajouter un symbole, un picto ou un encadré autour du logotype.",
 ];
 
@@ -89,7 +93,7 @@ const facts = [
   <header class="ll-sec">
     <div class="ll-wrap ll-hero">
       <div class="ll-hero__main">
-        <div class="ll-mono" style="font-size:12px;letter-spacing:.16em">Kit presse · v1.0</div>
+        <div class="ll-mono" style="font-size:12px;letter-spacing:.16em">Kit presse · v2.0</div>
         <h1 class="ll-h1">Tout ce qu'il<br />faut pour<br />parler de nous</h1>
         <p class="ll-lede">
           Logos, couleurs, typographie, textes prêts à publier et biographies. Servez-vous — et
@@ -97,13 +101,13 @@ const facts = [
         </p>
       </div>
       <div class="ll-hero__aside ll-hero__aside--cobalt">
-        <div class="ll-mono" style="color:inherit">Sommaire</div>
+        <div class="ll-mono" style="color:var(--lime)">Sommaire</div>
         <div style="display:flex;flex-direction:column;gap:9px;font-family:var(--font-mono);font-size:13px">
           {toc.map((item) => (
-            <a href={`#${item.id}`} style="color:var(--cream)">{item.label}</a>
+            <a href={`#${item.id}`}>{item.label}</a>
           ))}
         </div>
-        <div style="font-family:var(--font-mono);font-size:11px;line-height:1.7;opacity:.85">
+        <div style="font-family:var(--font-mono);font-size:11px;line-height:1.7;color:var(--mute)">
           ANGERS · PAYS DE LA LOIRE<br />47.4784 N · −0.5632 E
         </div>
       </div>
@@ -123,7 +127,8 @@ const facts = [
           <span class="ll-mono ll-mono--cobalt" style="letter-spacing:.1em">Pack 01</span>
           <h3 class="ll-offer__name">Logos</h3>
           <p>
-            Lockup empilé et horizontal, versions crème, cobalt et ink, marque LL carrée, favicons.
+            Lockup empilé et horizontal, versions pour fonds clairs et sombres, marque LL carrée,
+            favicons.
           </p>
           <div class="ll-dl">
             <a href="/brand/logo/logo-stacked-cream.png" download>↓ Empilé · PNG 600px</a>
@@ -145,10 +150,10 @@ const facts = [
         </div>
 
         <div class="ll-cell ll-cell--cobalt" style="min-height:250px;gap:13px">
-          <span class="ll-mono" style="color:inherit;letter-spacing:.1em">Pack 03</span>
+          <span class="ll-mono ll-mono--cobalt" style="letter-spacing:.1em">Pack 03</span>
           <h3 class="ll-offer__name">Portrait</h3>
           <p>Photo du fondateur en haute définition, utilisable en presse avec crédit.</p>
-          <div class="ll-dl ll-dl--invert">
+          <div class="ll-dl">
             <a href="/brand/valentin-dosimont.jpg" download>↓ Valentin Dosimont · JPG</a>
             <span style="opacity:.8">Crédit : Ligerian Labs</span>
           </div>
@@ -164,48 +169,48 @@ const facts = [
       <div class="ll-intro">
         <h2 class="ll-h2 ll-h2--tight">Le nom<br />fait le signe</h2>
         <p class="ll-body ll-body--lg" style="max-width:56ch">
-          Ligerian Labs n'a pas de symbole. Le logotype est le nom composé en Unbounded 800,
-          «&nbsp;Labs&nbsp;» en cobalt. C'est cohérent avec un système visuel qui exclut déjà
-          l'illustration : blocs, filets et typographie, rien d'autre.
+          Ligerian Labs n'a pas de symbole. Le logotype est le nom composé en Geist 650,
+          «&nbsp;Labs&nbsp;» en lime. C'est cohérent avec un système visuel qui exclut déjà
+          l'illustration : surfaces sombres, filets fins et typographie, rien d'autre.
         </p>
       </div>
     </div>
 
     <div class="ll-wrap">
-      <div class="ll-grid ll-grid--3 ll-grid--boxed">
+      <div class="ll-grid ll-grid--3">
         <div class="ll-lockup">
           <div class="ll-lockup__stack">
-            <span style="color:var(--ink)">Ligerian</span><span style="color:var(--cobalt)">Labs</span>
+            <span style="color:var(--text)">Ligerian</span><span style="color:var(--lime)">Labs</span>
           </div>
           <span class="ll-lockup__cap">Empilé · principal</span>
         </div>
-        <div class="ll-lockup" style="background:var(--cobalt)">
+        <div class="ll-lockup" style="background:var(--lime);border-color:var(--lime)">
           <div class="ll-lockup__stack">
-            <span style="color:var(--cream)">Ligerian</span><span style="color:var(--ink)">Labs</span>
+            <span style="color:var(--on-accent)">Ligerian</span><span style="color:var(--on-accent)">Labs</span>
           </div>
-          <span class="ll-lockup__cap" style="color:var(--cream)">Sur cobalt</span>
+          <span class="ll-lockup__cap" style="color:#0c1403b3">Sur lime</span>
         </div>
-        <div class="ll-lockup" style="background:var(--ink)">
+        <div class="ll-lockup" style="background:var(--bg-deep)">
           <div class="ll-lockup__stack">
-            <span style="color:var(--cream)">Ligerian</span><span style="color:var(--cobalt)">Labs</span>
+            <span style="color:var(--text)">Ligerian</span><span style="color:var(--lime)">Labs</span>
           </div>
-          <span class="ll-lockup__cap" style="color:var(--meta-invert)">Sur ink</span>
+          <span class="ll-lockup__cap">Sur obsidian</span>
         </div>
         <div class="ll-lockup">
-          <span class="ll-lockup__inline">Ligerian <span style="color:var(--cobalt)">Labs</span></span>
+          <span class="ll-lockup__inline">Ligerian <span style="color:var(--lime)">Labs</span></span>
           <span class="ll-lockup__cap">Horizontal · barres étroites</span>
         </div>
-        <div class="ll-lockup" style="background:var(--cobalt)">
-          <span class="ll-lockup__mark">LL</span>
-          <span class="ll-lockup__cap" style="color:var(--cream)">Marque · avatar &amp; favicon</span>
+        <div class="ll-lockup" style="background:var(--lime);border-color:var(--lime)">
+          <span class="ll-lockup__mark" style="color:var(--on-accent)">LL</span>
+          <span class="ll-lockup__cap" style="color:#0c1403b3">Marque · avatar &amp; favicon</span>
         </div>
-        <div class="ll-lockup" style="background:var(--panel);justify-content:center">
+        <div class="ll-lockup" style="justify-content:center">
           <div style="display:flex;align-items:flex-end;gap:18px">
             <span class="ll-lockup__inline" style="font-size:20px">
-              Ligerian <span style="color:var(--cobalt)">Labs</span>
+              Ligerian <span style="color:var(--lime)">Labs</span>
             </span>
             <span class="ll-lockup__inline" style="font-size:13px">
-              Ligerian <span style="color:var(--cobalt)">Labs</span>
+              Ligerian <span style="color:var(--lime)">Labs</span>
             </span>
           </div>
           <span class="ll-lockup__cap">Taille mini : 110 px de large</span>
@@ -214,7 +219,7 @@ const facts = [
     </div>
 
     <div class="ll-wrap" style="padding-top:clamp(26px,3.4vw,44px);padding-bottom:clamp(30px,4vw,52px)">
-      <div class="ll-grid ll-grid--2 ll-grid--boxed">
+      <div class="ll-grid ll-grid--2">
         <div class="ll-cell" style="gap:14px">
           <div class="ll-mono ll-mono--cobalt">À faire</div>
           <div class="ll-bullets" style="font-size:15px">
@@ -225,40 +230,35 @@ const facts = [
           <div class="ll-mono">À éviter</div>
           <div class="ll-bullets" style="font-size:15px">
             {donts.map((item) => (
-              <div class="ll-bullet ll-bullet--dash" style="--dash:var(--ink)"><span>{item}</span></div>
+              <div class="ll-bullet ll-bullet--dash" style="--dash:var(--mute)"><span>{item}</span></div>
             ))}
           </div>
         </div>
       </div>
-      <div class="ll-technote">
-        NOTE TECHNIQUE — les SVG contiennent du texte vivant et nécessitent la fonte Unbounded. Pour
+      <div class="ll-technote" style="border:1px solid var(--line);border-radius:var(--radius-sm);margin-top:18px">
+        NOTE TECHNIQUE — les SVG contiennent du texte vivant et nécessitent la fonte Geist. Pour
         une impression ou un envoi à un tiers, vectorisez le texte ou utilisez les PNG fournis.
       </div>
     </div>
   </section>
 
-  <SectionBar id="couleurs" label="03 — Couleurs" note="Une seule chromie : le cobalt" />
+  <SectionBar id="couleurs" label="03 — Couleurs" note="Une chromie d'accent : le lime" />
 
   <section class="ll-sec">
     <div class="ll-wrap">
       <div class="ll-grid ll-grid--4">
         {colours.map((colour) => (
           <div
-            class:list={[
-              "ll-cell",
-              colour.cell === "cobalt" && "ll-cell--cobalt",
-              colour.cell === "ink" && "ll-cell--ink",
-              colour.cell === "panel" && "ll-cell--panel",
-            ]}
-            style="min-height:210px;justify-content:space-between"
+            class="ll-cell"
+            style={`min-height:210px;justify-content:space-between;background:${colour.bg};color:${colour.fg};border-color:${colour.bg === "#060806" ? "var(--line)" : colour.bg}`}
           >
-            <span class="ll-mono" style="color:inherit;letter-spacing:.1em">{colour.name}</span>
+            <span class="ll-mono" style="color:inherit;letter-spacing:.1em;opacity:.75">{colour.name}</span>
             <div>
-              <div style="font-family:var(--font-display);font-weight:700;font-size:23px">
+              <div style="font-family:var(--font-display);font-weight:600;font-size:23px;letter-spacing:-0.03em">
                 {colour.hex}
               </div>
               <div
-                style="font-family:var(--font-mono);font-size:10.5px;line-height:1.7;margin-top:8px;opacity:.85"
+                style="font-family:var(--font-mono);font-size:10.5px;line-height:1.7;margin-top:8px;opacity:.75"
               >
                 {colour.lines.map((line, i) => (
                   <>{i > 0 && <br />}{line}</>
@@ -268,36 +268,37 @@ const facts = [
           </div>
         ))}
       </div>
-      <div class="ll-technote" style="background:transparent;color:var(--meta);border-top:0">
-        Le cobalt est la seule couleur d'accent. Un bloc cobalt par écran, jamais deux côte à côte.
-        Les valeurs Pantone sont indicatives et à valider sur épreuve.
+      <div class="ll-technote" style="background:transparent;color:var(--mute);border:0;padding-left:0;padding-right:0">
+        Le lime est la seule couleur d'accent : boutons, liens, repères et indicateurs. Jamais en
+        aplat de fond sur de grandes surfaces. Les valeurs d'impression sont indicatives et à
+        valider sur épreuve.
       </div>
     </div>
   </section>
 
-  <SectionBar id="typo" label="04 — Typographie" note="Trois fontes · toutes en Google Fonts" />
+  <SectionBar id="typo" label="04 — Typographie" note="Deux familles · servies localement" />
 
   <section class="ll-sec">
     <div class="ll-wrap">
       <div class="ll-grid ll-grid--3">
         <div class="ll-cell">
-          <div style="font-family:var(--font-display);font-weight:800;font-size:52px;line-height:.9">Aa</div>
+          <div style="font-family:var(--font-display);font-weight:600;font-size:52px;line-height:.95;letter-spacing:-0.05em">Aa</div>
           <div class="ll-mono ll-mono--cobalt" style="letter-spacing:.1em;margin-top:16px">
-            Unbounded 600 · 700 · 800
+            Geist · display 500 → 650
           </div>
-          <p>Titres et logotype uniquement. Toujours en capitales, interlignage sous 1, approche resserrée.</p>
+          <p>Titres et logotype. Casse de phrase, interlignage sous 1,1, approche très resserrée (−0,045 à −0,055 em).</p>
         </div>
         <div class="ll-cell">
-          <div style="font-family:var(--font-text);font-weight:700;font-size:52px;line-height:.9">Aa</div>
+          <div style="font-family:var(--font-text);font-weight:450;font-size:52px;line-height:.95;letter-spacing:-0.03em">Aa</div>
           <div class="ll-mono ll-mono--cobalt" style="letter-spacing:.1em;margin-top:16px">
-            Archivo 400 → 700
+            Geist · texte 400 → 600
           </div>
-          <p>Intertitres et texte courant. Casse normale, interlignage 1,5 à 1,6, mesure limitée à 56 signes.</p>
+          <p>Intertitres et texte courant. Casse normale, interlignage 1,5 à 1,65, mesure limitée à 56 signes.</p>
         </div>
         <div class="ll-cell">
-          <div style="font-family:var(--font-mono);font-weight:700;font-size:52px;line-height:.9">Aa</div>
+          <div style="font-family:var(--font-mono);font-weight:500;font-size:44px;line-height:1;letter-spacing:-0.02em">Aa</div>
           <div class="ll-mono ll-mono--cobalt" style="letter-spacing:.1em;margin-top:16px">
-            Space Mono 400 · 700
+            Martian Mono 400 → 700
           </div>
           <p>Étiquettes, métadonnées, chiffres et repères de section. Capitales, interlettrage large.</p>
         </div>
@@ -388,7 +389,7 @@ const facts = [
         <div class="ll-portrait__text" style="justify-content:flex-start;gap:18px">
           <div>
             <div
-              style="font-family:var(--font-display);font-weight:700;font-size:clamp(22px,2.4vw,30px);text-transform:uppercase;line-height:1;margin-bottom:8px"
+              style="font-family:var(--font-display);font-weight:600;font-size:clamp(24px,2.4vw,32px);letter-spacing:-0.045em;line-height:1.05;margin-bottom:8px"
             >
               Valentin Dosimont
             </div>
@@ -396,7 +397,7 @@ const facts = [
               Fondateur · CTO à temps partagé
             </div>
           </div>
-          <div style="border-top:1px solid var(--rule-hair);padding-top:16px">
+          <div style="border-top:1px solid var(--line-soft);padding-top:16px">
             <div class="ll-label" style="margin-bottom:9px">Bio courte</div>
             <p class="ll-body ll-body--lg" style="max-width:62ch;line-height:1.6">
               Valentin Dosimont est ingénieur logiciel depuis douze ans et fondateur de Ligerian
@@ -404,7 +405,7 @@ const facts = [
               France et à l'international.
             </p>
           </div>
-          <div style="border-top:1px solid var(--rule-hair);padding-top:16px">
+          <div style="border-top:1px solid var(--line-soft);padding-top:16px">
             <div class="ll-label" style="margin-bottom:9px">Bio longue</div>
             <p class="ll-body ll-body--lg" style="max-width:62ch;line-height:1.6;margin-bottom:11px">
               Après douze ans passés à livrer des systèmes critiques — responsable technique chez un
@@ -446,7 +447,7 @@ const facts = [
           <div class="ll-stat__k">Début de l'activité</div>
         </div>
       </div>
-      <div class="ll-factsheet">
+      <div class="ll-factsheet" style="margin-top:18px">
         {facts.map(([label, value]) => (
           <div class="ll-factsheet__row">
             <span class="ll-mono ll-mono--plain" style="text-transform:uppercase;letter-spacing:.06em">

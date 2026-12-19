@@ -86,7 +86,7 @@ const serviceSchema = offers.map((offer) => ({
           <h2 class="ll-h1" style="font-size:clamp(28px,3.4vw,44px);line-height:.94">
             Token ops &amp;<br />supervision
           </h2>
-          <p class="ll-lede" style="font-weight:500;max-width:44ch;color:var(--ink)">
+          <p class="ll-lede" style="font-weight:500;max-width:44ch;color:var(--text)">
             Vous avez livré de l'IA. Le coût, la latence et la qualité sont trois choses que vous
             découvrez après coup. Ici, les trois deviennent des chiffres que votre équipe regarde
             chaque matin.
@@ -181,7 +181,7 @@ const serviceSchema = offers.map((offer) => ({
           <h2 class="ll-h1" style="font-size:clamp(28px,3.4vw,44px);line-height:.94">
             Déployer l'IA<br />en production
           </h2>
-          <p class="ll-lede" style="font-weight:500;max-width:44ch;color:var(--ink)">
+          <p class="ll-lede" style="font-weight:500;max-width:44ch;color:var(--text)">
             La démo a convaincu tout le monde. Six mois plus tard, c'est toujours une démo. Mettre
             l'IA en production est un problème d'ingénierie, pas de prompt.
           </p>
@@ -249,7 +249,7 @@ const serviceSchema = offers.map((offer) => ({
             </div>
           </div>
 
-          <div class="ll-offerbody__extra" style="border-top:2px solid var(--ink)">
+          <div class="ll-offerbody__extra">
             <div class="ll-pipeline">
               <div class="ll-pipeline__box">
                 <span class="ll-pipeline__n">01</span>
@@ -291,7 +291,7 @@ const serviceSchema = offers.map((offer) => ({
             <h2 class="ll-h1" style="font-size:clamp(28px,3.4vw,44px);line-height:.94">
               L'IA au cœur<br />du produit
             </h2>
-            <p class="ll-lede" style="font-weight:500;max-width:46ch;color:var(--ink)">
+            <p class="ll-lede" style="font-weight:500;max-width:46ch;color:var(--text)">
               L'IA est greffée sur le côté de votre produit. En faire le centre est une décision
               d'architecture — et il n'existe que trois façons honnêtes de le faire.
             </p>
@@ -309,7 +309,7 @@ const serviceSchema = offers.map((offer) => ({
 
         <div class="ll-framebar">Trois routes — une choisie en semaine 1, par écrit</div>
 
-        <div class="ll-grid ll-grid--3" style="border-left:0;border-right:0">
+        <div class="ll-grid ll-grid--3">
           <div class="ll-cell" style="gap:11px">
             <span class="ll-mono ll-mono--cobalt" style="letter-spacing:.1em">Route A</span>
             <h3 class="ll-h3" style="font-size:21px">Étendre</h3>
@@ -336,7 +336,7 @@ const serviceSchema = offers.map((offer) => ({
           </div>
         </div>
 
-        <div class="ll-splitrow ll-splitrow--wide" style="border-top:2px solid var(--ink)">
+        <div class="ll-splitrow ll-splitrow--wide">
           <div class="ll-splitrow__a">
             <div class="ll-mono" style="margin-bottom:18px">Ce que nous livrons</div>
             <div class="ll-bullets">
@@ -401,7 +401,7 @@ const serviceSchema = offers.map((offer) => ({
           <h2 class="ll-h1" style="font-size:clamp(28px,3.4vw,44px);line-height:.94">
             Développer<br />des agents
           </h2>
-          <p class="ll-lede" style="font-weight:500;max-width:46ch;color:var(--ink)">
+          <p class="ll-lede" style="font-weight:500;max-width:46ch;color:var(--text)">
             Un agent n'est pas un chatbot. C'est un logiciel qui prend une tâche dans votre file,
             fait le travail, et vous montre exactement ce qu'il a fait.
           </p>
@@ -463,7 +463,7 @@ const serviceSchema = offers.map((offer) => ({
             </div>
           </div>
 
-          <div class="ll-offerbody__extra" style="border-top:2px solid var(--ink)">
+          <div class="ll-offerbody__extra">
             <div class="ll-mono" style="margin-bottom:14px">Travaux indépendants à examiner</div>
             <div class="ll-stack" style="gap:10px">
               {projects.map((project) => (
@@ -530,7 +530,7 @@ const serviceSchema = offers.map((offer) => ({
         </div>
       </div>
 
-      <div class="ll-grid ll-grid--2" style="border-top:0">
+      <div class="ll-grid ll-grid--2">
         <div class="ll-cell" style="gap:14px">
           <div class="ll-mono">Ce qui est toujours vrai</div>
           <div class="ll-bullets">
@@ -563,8 +563,9 @@ const serviceSchema = offers.map((offer) => ({
 </Base>
 
 <style>
-  .offer-project { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--rule-hair); }
+  .offer-project { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); color: var(--text); }
   .offer-project:last-child { border-bottom: 0; padding-bottom: 0; }
-  .offer-project > span:first-child { font-weight: 700; font-size: 15px; overflow-wrap: normal; }
-  .offer-project > span:last-child { font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); }
+  .offer-project:hover { color: var(--lime); }
+  .offer-project > span:first-child { font-weight: 600; font-size: 15px; overflow-wrap: normal; white-space: nowrap; }
+  .offer-project > span:last-child { font-size: 13.5px; line-height: 1.55; color: var(--soft); }
 </style>
