@@ -56,10 +56,10 @@ const schema = {
 </Base>
 <style>
   figure { margin: 32px 0 0; }
-  .project-diagram { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--ink); border: 2px solid var(--ink); }
-  .project-diagram > div { padding: 24px; background: var(--panel); }
-  .project-diagram h3 { font-size: 21px; line-height: 1.2; }
+  .project-diagram { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .project-diagram > div { padding: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--glow); }
+  .project-diagram h3 { font-size: 21px; line-height: 1.2; letter-spacing: -0.03em; }
   .project-diagram p, figcaption { line-height: 1.6; }
-  figcaption { margin-top: 12px; font-size: 14px; color: var(--meta); }
+  figcaption { margin-top: 12px; font-size: 14px; color: var(--mute); }
   @media (max-width: 620px) { .project-diagram { grid-template-columns: minmax(0, 1fr); } }
 </style>

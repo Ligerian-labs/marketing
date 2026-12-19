@@ -1,11 +1,20 @@
 ---
-interface Props { heading: string; intro: string; label: string; }
-const { heading, intro, label } = Astro.props;
+interface Props {
+  heading: string;
+  intro: string;
+  label: string;
+  /** Pulsing lime live indicator before the eyebrow label. */
+  live?: boolean;
+  /** Ambient dark canvas layer behind the hero (particles, pointer parallax). */
+  ambient?: boolean;
+}
+const { heading, intro, label, live = false, ambient = false } = Astro.props;
 ---
-<header class="ll-sec">
+<header class:list={["ll-sec", ambient && "ll-hero-shell"]}>
+  {ambient && <canvas class="ll-hero__canvas" aria-hidden="true"></canvas>}
   <div class="ll-wrap ll-hero">
     <div class="ll-hero__main">
-      <div class="ll-mono">{label}</div>
+      <div class:list={["ll-mono", live && "ll-live"]}>{label}</div>
       <h1>{heading}</h1>
       <p class="ll-lede">{intro}</p>
       <div class="ll-btn-row">
@@ -16,9 +25,131 @@ const { heading, intro, label } = Astro.props;
     <aside class="ll-hero__aside ll-hero__aside--cobalt"><slot /></aside>
   </div>
 </header>
+{ambient && (
+  <script is:inline>
+    (function () {
+      if (window.__llHeroAmbient) return;
+      window.__llHeroAmbient = true;
+      var canvas = document.querySelector(".ll-hero__canvas");
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var dots = [];
+      var pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+      var raf = 0;
+      var w = 0, h = 0, dpr = 1;
+
+      function seed() {
+        dots = [];
+        var count = Math.round(Math.min(90, Math.max(36, (w * h) / 26000)));
+        for (var i = 0; i < count; i++) {
+          dots.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 0.8 + Math.random() * 1.6,
+            vx: (Math.random() - 0.5) * 0.00016,
+            vy: (Math.random() - 0.5) * 0.00012,
+            a: 0.05 + Math.random() * 0.2,
+            ice: Math.random() < 0.22,
+            depth: 0.3 + Math.random() * 0.7
+          });
+        }
+      }
+
+      function resize() {
+        var rect = canvas.getBoundingClientRect();
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        w = rect.width;
+        h = rect.height;
+        canvas.width = Math.max(1, Math.round(w * dpr));
+        canvas.height = Math.max(1, Math.round(h * dpr));
+        seed();
+        if (reduced) draw();
+      }
+
+      function draw() {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        for (var i = 0; i < dots.length; i++) {
+          var d = dots[i];
+          var px = d.x * w + pointer.x * 26 * d.depth;
+          var py = d.y * h + pointer.y * 18 * d.depth;
+          ctx.beginPath();
+          ctx.arc(px, py, d.r, 0, Math.PI * 2);
+          ctx.fillStyle = d.ice
+            ? "rgba(129, 220, 255, " + d.a + ")"
+            : "rgba(194, 255, 73, " + d.a + ")";
+          ctx.fill();
+        }
+      }
+
+      function step() {
+        pointer.x += (pointer.tx - pointer.x) * 0.045;
+        pointer.y += (pointer.ty - pointer.y) * 0.045;
+        for (var i = 0; i < dots.length; i++) {
+          var d = dots[i];
+          d.x += d.vx;
+          d.y += d.vy;
+          if (d.x < -0.02) d.x = 1.02;
+          if (d.x > 1.02) d.x = -0.02;
+          if (d.y < -0.02) d.y = 1.02;
+          if (d.y > 1.02) d.y = -0.02;
+        }
+        draw();
+        raf = requestAnimationFrame(step);
+      }
+
+      function start() {
+        if (reduced || raf) return;
+        raf = requestAnimationFrame(step);
+      }
+
+      function stop() {
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+      }
+
+      if (!reduced) {
+        window.addEventListener("pointermove", function (event) {
+          pointer.tx = (event.clientX / window.innerWidth - 0.5) * 2;
+          pointer.ty = (event.clientY / window.innerHeight - 0.5) * 2;
+        }, { passive: true });
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden) stop();
+          else start();
+        });
+      }
+      window.addEventListener("resize", resize, { passive: true });
+      resize();
+      start();
+    })();
+  </script>
+)}
 <style>
-  h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(30px, 3.8vw, 54px); line-height: 1.1; text-transform: uppercase; letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
-  aside { font-size: 17px; line-height: 1.65; }
-  aside :global(a) { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
-  @media (max-width: 620px) { h1 { font-size: clamp(26px, 7vw, 36px); } }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 560;
+    font-size: clamp(32px, 4vw, 56px);
+    line-height: 1.02;
+    letter-spacing: -0.05em;
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  aside {
+    font-size: 17px;
+    line-height: 1.65;
+  }
+  aside :global(a) {
+    color: var(--lime);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  aside :global(a:hover) {
+    color: var(--lime-bright);
+  }
+  @media (max-width: 620px) {
+    h1 { font-size: clamp(27px, 7.4vw, 38px); }
+  }
 </style>
